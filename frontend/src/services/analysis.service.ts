@@ -1,0 +1,118 @@
+import { apiClient } from "@/lib/api-client";
+import { CONFIG } from "@/lib/config";
+import { MOCK_SCENARIOS } from "@/mocks/demo-data";
+import type { AnalysisResultData, CompanyVerificationData } from "@/mocks/demo-data";
+
+interface AnalyzePayload {
+  text: string;
+  company_name?: string;
+  source_url?: string;
+}
+
+interface AnalysisResponse {
+  id: string;
+  final_score: number;
+  extracted_text?: string;
+  evaluated_at?: string;
+  breakdown: { rule_score: number; ml_score: number; bert_score?: number };
+  company_verification?: CompanyVerificationData;
+  reasons: { id: string; type: string; title: string; description: string }[];
+}
+
+const SESSION_KEY = "ilankontrol_phase1_results";
+
+function getSessionResults(): AnalysisResultData[] {
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "[]");
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveResult(result: AnalysisResultData): AnalysisResultData {
+  try {
+    const results = getSessionResults();
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify([result, ...results].slice(0, 20)));
+  } catch {
+    // Sonuç, depolama kullanılamadığında da analiz ekranında gösterilebilir.
+  }
+  return result;
+}
+
+function adaptResult(data: AnalysisResponse, payload?: AnalyzePayload): AnalysisResultData {
+  if (!data.id || !Number.isFinite(data.final_score) || !data.breakdown || !Array.isArray(data.reasons)) {
+    throw new Error("Analiz API’si beklenen sonuç biçimini döndürmedi.");
+  }
+  const score = Math.max(0, Math.min(100, data.final_score));
+  const riskLevel = score >= CONFIG.RISK_THRESHOLDS.HIGH_MIN
+    ? "high" : score > CONFIG.RISK_THRESHOLDS.LOW_MAX ? "medium" : "low";
+  return {
+    id: data.id,
+    company_name: payload?.company_name || data.company_verification?.company_name,
+    source_url: payload?.source_url,
+    risk_score: score,
+    risk_level: riskLevel,
+    risk_label_tr: riskLevel === "high" ? "Yüksek Risk" : riskLevel === "medium" ? "Orta Risk" : "Düşük Risk",
+    warnings: data.reasons.map((reason) => ({
+      code: reason.id,
+      severity: riskLevel,
+      title: reason.title,
+      description: reason.description,
+      recommendation: "İlanı ve iletişim kanalını bağımsız olarak doğrulayın.",
+    })),
+    company_verification: data.company_verification,
+    rule_score: data.breakdown.rule_score,
+    ml_score: data.breakdown.ml_score,
+    bert_score: data.breakdown.bert_score,
+    model_version: "Backend analizi",
+    analyzed_at: data.evaluated_at ?? new Date().toLocaleString("tr-TR"),
+    posting_text: data.extracted_text ?? payload?.text ?? "",
+  };
+}
+
+export const AnalysisService = {
+  getSessionResults,
+
+  async analyzeJobPosting(payload: AnalyzePayload): Promise<AnalysisResultData> {
+    const text = payload.text.trim();
+    if (!text) throw new Error("Lütfen analiz edilecek bir ilan metni girin.");
+
+    if (CONFIG.USE_MOCK_DATA) {
+      const scenario = /iban|whatsapp|ücret/i.test(text) ? MOCK_SCENARIOS.HIGH_RISK : MOCK_SCENARIOS.LOW_RISK;
+      return saveResult({
+        ...scenario.result,
+        id: crypto.randomUUID(),
+        posting_text: text,
+        company_name: payload.company_name || scenario.company,
+        source_url: payload.source_url,
+        analyzed_at: new Date().toLocaleString("tr-TR"),
+        is_mock: true,
+      });
+    }
+
+    const data = await apiClient<AnalysisResponse>("/analyze", {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    });
+    return saveResult(adaptResult(data, { ...payload, text }));
+  },
+
+  async analyzeJobPostingImage(file: File): Promise<AnalysisResultData> {
+    if (!file.type.startsWith("image/") || file.size === 0) {
+      throw new Error("Lütfen geçerli bir ekran görüntüsü seçin.");
+    }
+
+    if (CONFIG.USE_MOCK_DATA) {
+      throw new Error("Demo modunda OCR çalıştırılmaz. Metin analizi örneklerini kullanabilirsiniz.");
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    const data = await apiClient<AnalysisResponse>("/analyze-image", { method: "POST", body: formData });
+    if (!data.extracted_text?.trim() || data.extracted_text.startsWith("Ekran Görüntüsü Analizi (Vision OCR).")) {
+      throw new Error("OCR hizmeti görselden okunmuş bir ilan metni döndürmedi.");
+    }
+    return saveResult(adaptResult(data));
+  },
+};
