@@ -12,8 +12,11 @@
 
 ```text
 backend/
-├── database/
-└── detection/
+├── database/          # SQLAlchemy connection, models, and seed data
+├── detection/         # Rule, ML, company verification, and score modules
+├── main.py
+├── requirements.txt
+└── test_backend.py
 frontend/
 ├── electron/
 ├── public/
@@ -35,6 +38,19 @@ frontend/
 
 `frontend/src/app/` ana sayfanın da konumudur. Boş dizinler Git’te `.gitkeep` ile izlenir.
 
+## Backend'i çalıştırma
+
+Proje kökünde bağımlılıkları kurup FastAPI'yi paket yolu üzerinden başlatın:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+uvicorn backend.main:app --reload
+```
+
+`DATABASE_URL` verilmezse geliştirme için `backend/database/ilankontrol.db` altında yerel SQLite kullanılır. PostgreSQL için `backend/.env.example` dosyasındaki anahtar adlarını gerçek yerel değerlerle `.env` dosyanıza ekleyin. Docker imajını depo kökünü build context kullanarak oluşturun: `docker build -f backend/Dockerfile -t job-guard-backend .`.
+
 ## Ekip ve sorumluluklar
 
 | Ekip üyesi | Sorumluluk | Entegrasyon branch’i |
@@ -53,4 +69,4 @@ frontend/
 
 ## Entegrasyon durumu
 
-Bu aşama ortak klasör yapısını ve depo kurallarını hazırlar. Önceki frontend uygulaması `frontend` branch’inde durur. Akademik belgeler depo kökünde korunur. Uygulama kaynaklarının entegrasyonu takip eden ekip Pull Request’lerinde yapılacaktır. Veritabanı geliştirmesi bu aşamanın kapsamı dışındadır.
+Backend API ve PostgreSQL eşlemesi `backend/` altında tutulur; bu entegrasyon SQL şemasını yeniden tasarlamaz veya değiştirmez. Akademik belgeler depo kökünde korunur. Frontend uygulaması ve dosyaları bu backend değişikliklerinin kapsamı dışındadır.

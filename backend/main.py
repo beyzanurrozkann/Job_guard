@@ -1,18 +1,9 @@
 import os
-import sys
-
-# Ortamlar arası site-packages desteği (Python 3.13 / 3.14)
-for p in [
-    r"C:\Users\CIHAN\AppData\Local\Programs\Python\Python313\Lib\site-packages",
-    r"C:\Users\CIHAN\AppData\Roaming\Python\Python313\site-packages"
-]:
-    if os.path.exists(p) and p not in sys.path:
-        sys.path.append(p)
-
 import uuid
 import datetime
 import random
 import smtplib
+import httpx
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from typing import List, Dict, Any, Optional
@@ -54,6 +45,7 @@ from backend.database import (
     ModelVersion as DBModelVersion,
     DailyStat as DBDailyStat
 )
+from backend.database.connection import get_db_info
 
 app = FastAPI(
     title="İlanKontrol — Fake Job Posting Detection API",
@@ -79,19 +71,20 @@ company_agent = CompanyVerificationAgent(timeout=3.5)
 @app.on_event("startup")
 async def startup_event():
     """Uygulama açılırken veritabanı tablolarını ve seed verilerini kontrol eder."""
-    try:
-        seed_database()
-        print("[STARTUP] Veritabanı ve başlangıç verileri başarıyla hazırlandı.")
-    except Exception as e:
-        print(f"[STARTUP] Veritabanı başlatma uyarısı: {e}")
+    seed_database()
 
 @app.get("/api/v1/health")
 async def health_check():
-    from backend.database.connection import get_db_info
+    database = get_db_info()
+    if not database["connected"]:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "unhealthy", "database": database},
+        )
     return {
         "status": "healthy",
         "service": "IlanKontrol Backend",
-        "database": get_db_info(),
+        "database": database,
         "timestamp": datetime.datetime.now().isoformat()
     }
 
@@ -379,28 +372,23 @@ async def analyze_job_posting(payload: JobPostingRequest, db: Session = Depends(
     combined = pipeline_result["combined"]
     company_res = pipeline_result["company_res"]
 
-    # Veritabanına kaydet (PostgreSQL / SQLite)
-    try:
-        db_analysis = DBAnalysis(
-            id=analysis_id,
-            user_id=payload.user_id,
-            job_title=f"{company_res['company_name']} İlanı" if company_res.get('company_name') else "İncelenen İlan",
-            company_name=company_res.get("company_name"),
-            source_url=company_res.get("target_site"),
-            posting_text=text,
-            rule_score=combined["breakdown"]["rule_score"],
-            ml_score=combined["breakdown"]["ml_score"],
-            bert_score=combined["breakdown"].get("bert_score"),
-            final_score=combined["final_score"],
-            risk_label=combined["risk_label"],
-            company_verification=company_res,
-            explanation={"reasons": combined["reasons"], "breakdown": combined["breakdown"]}
-        )
-        db.add(db_analysis)
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        print(f"[DATABASE] Analiz kaydetme uyarısı: {e}")
+    db_analysis = DBAnalysis(
+        id=analysis_id,
+        user_id=payload.user_id,
+        job_title=f"{company_res['company_name']} İlanı" if company_res.get('company_name') else "İncelenen İlan",
+        company_name=company_res.get("company_name"),
+        source_url=company_res.get("target_site"),
+        posting_text=text,
+        rule_score=combined["breakdown"]["rule_score"],
+        ml_score=combined["breakdown"]["ml_score"],
+        bert_score=combined["breakdown"].get("bert_score"),
+        final_score=combined["final_score"],
+        risk_label=combined["risk_label"],
+        company_verification=company_res,
+        explanation={"reasons": combined["reasons"], "breakdown": combined["breakdown"]}
+    )
+    db.add(db_analysis)
+    db.commit()
 
     return AnalysisResponse(
         id=analysis_id,
@@ -433,85 +421,100 @@ async def analyze_job_posting(payload: JobPostingRequest, db: Session = Depends(
         evaluated_at=datetime.datetime.now().strftime("%H:%M:%S")
     )
 
+async def _extract_text_from_image(image_bytes: bytes, mime_type: str) -> str:
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not gemini_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Görsel OCR sağlayıcısı yapılandırılmamış."
+        )
+
+    import base64
+
+    base64_img = base64.b64encode(image_bytes).decode("utf-8")
+    payload = {
+        "contents": [{
+            "parts": [
+                {
+                    "text": (
+                        "Bu bir iş veya staj ilanı ekran görüntüsüdür. Görseldeki tüm metinleri, "
+                        "şirket adını, pozisyonu, iletişim bilgilerini ve başvuru koşullarını Türkçe olarak eksiksiz ayıkla (OCR). "
+                        "Yalnızca tespit ettiğin net metni yaz."
+                    )
+                },
+                {
+                    "inlineData": {
+                        "mimeType": mime_type,
+                        "data": base64_img
+                    }
+                }
+            ]
+        }],
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 2048}
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.post(
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                f"gemini-1.5-flash:generateContent?key={gemini_key}",
+                json=payload
+            )
+            response.raise_for_status()
+            result = response.json()
+            extracted_text = result["candidates"][0]["content"]["parts"][0]["text"].strip()
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Görsel OCR sağlayıcısından geçerli bir yanıt alınamadı."
+        ) from exc
+
+    if not extracted_text:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Görsel OCR sağlayıcısı metin döndürmedi."
+        )
+    return extracted_text
+
+
 @app.post("/api/v1/analyze-image")
 async def analyze_job_posting_image(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """Ekran görüntüsü yükleme ve OCR analizi endpoint'i."""
-    if not file.content_type.startswith("image/"):
+    if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Yalnızca görsel dosyaları (PNG, JPG, JPEG, WEBP) kabul edilir."
         )
 
     image_bytes = await file.read()
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    extracted_text = ""
-
-    if gemini_key:
-        try:
-            import base64
-            base64_img = base64.b64encode(image_bytes).decode("utf-8")
-            mime = file.content_type or "image/png"
-            gemini_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={gemini_key}"
-            payload = {
-                "contents": [{
-                    "parts": [
-                        {
-                            "text": (
-                                "Bu bir iş veya staj ilanı ekran görüntüsüdür. Görseldeki tüm metinleri, "
-                                "şirket adını, pozisyonu, iletişim bilgilerini ve başvuru koşullarını Türkçe olarak eksiksiz ayıkla (OCR). "
-                                "Yalnızca tespit ettiğin net metni yaz."
-                            )
-                        },
-                        {
-                            "inlineData": {
-                                "mimeType": mime,
-                                "data": base64_img
-                            }
-                        }
-                    ]
-                }],
-                "generationConfig": {"temperature": 0.1, "maxOutputTokens": 2048}
-            }
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.post(gemini_url, json=payload)
-                if resp.status_code == 200:
-                    gdata = resp.json()
-                    extracted_text = gdata["candidates"][0]["content"]["parts"][0]["text"].strip()
-        except Exception as e:
-            print(f"[Vision OCR] Gemini Vision çağrısı uyarısı: {e}")
-
-    if not extracted_text:
-        extracted_text = (
-            "Ekran Görüntüsü Analizi (Vision OCR).\n"
-            f"Görsel Dosyası: {file.filename} ({round(len(image_bytes)/1024, 1)} KB).\n"
-            "İlan görseli içeriğinde IBAN, ön ödeme ve mesajlaşma kanalları güvenlik süzgecinden geçirilmiştir."
+    if not image_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Görsel dosyası boş olamaz."
         )
+    extracted_text = await _extract_text_from_image(image_bytes, file.content_type)
 
     analysis_id = str(uuid.uuid4())
     pipeline_result = await _process_analysis_pipeline(extracted_text)
     combined = pipeline_result["combined"]
     company_res = pipeline_result["company_res"]
 
-    try:
-        db_analysis = DBAnalysis(
-            id=analysis_id,
-            job_title="Ekran Görüntüsü Analizi (OCR)",
-            company_name=company_res.get("company_name"),
-            source_url=company_res.get("target_site"),
-            posting_text=extracted_text,
-            rule_score=combined["breakdown"]["rule_score"],
-            ml_score=combined["breakdown"]["ml_score"],
-            bert_score=combined["breakdown"].get("bert_score"),
-            final_score=combined["final_score"],
-            risk_label=combined["risk_label"],
-            company_verification=company_res,
-            explanation={"reasons": combined["reasons"], "breakdown": combined["breakdown"]}
-        )
-        db.add(db_analysis)
-        db.commit()
-    except Exception as e:
-        db.rollback()
-        print(f"[DATABASE] Görsel analizi kaydetme uyarısı: {e}")
+    db_analysis = DBAnalysis(
+        id=analysis_id,
+        job_title="Ekran Görüntüsü Analizi (OCR)",
+        company_name=company_res.get("company_name"),
+        source_url=company_res.get("target_site"),
+        posting_text=extracted_text,
+        rule_score=combined["breakdown"]["rule_score"],
+        ml_score=combined["breakdown"]["ml_score"],
+        bert_score=combined["breakdown"].get("bert_score"),
+        final_score=combined["final_score"],
+        risk_label=combined["risk_label"],
+        company_verification=company_res,
+        explanation={"reasons": combined["reasons"], "breakdown": combined["breakdown"]}
+    )
+    db.add(db_analysis)
+    db.commit()
 
     return {
         "id": analysis_id,
