@@ -153,7 +153,7 @@ export const Navbar = () => {
             </div>
           ) : (
             <Link
-              href="/login"
+              href="/giris"
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-semibold hover:bg-zinc-800 hover:text-white transition-colors"
             >
               <LogIn className="w-3.5 h-3.5 text-emerald-400" />

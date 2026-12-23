@@ -57,8 +57,8 @@ export const AuthService = {
         const err = await res.json();
         throw new Error(err.detail || "Giriş başarısız.");
       }
-    } catch (e: any) {
-      if (e.message && e.message !== "Failed to fetch") {
+    } catch (e: unknown) {
+      if (e instanceof Error && e.message && e.message !== "Failed to fetch") {
         throw e;
       }
       console.warn("Auth API bağlantı hatası, yerel profile geçiliyor:", e);
