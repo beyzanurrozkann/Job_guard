@@ -45,7 +45,19 @@ function AnalizContent() {
         if (found.source_url) setSourceUrl(found.source_url);
       }
     };
+    const clearForSessionChange = (event: Event) => {
+      if (event instanceof StorageEvent && event.key && event.key !== "ilankontrol_auth") return;
+      setResult(null);
+      setInputText("");
+      setCompanyName("");
+      setSourceUrl("");
+      setSelectedImage(null);
+      setPasteNotice(null);
+    };
+
     loadResult();
+    window.addEventListener("storage", clearForSessionChange);
+    return () => window.removeEventListener("storage", clearForSessionChange);
   }, [existingId]);
 
   useEffect(() => {

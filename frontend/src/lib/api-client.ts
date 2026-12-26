@@ -8,9 +8,14 @@ export async function apiClient<T>(endpoint: string, options: RequestInit): Prom
     const response = await fetch(`${CONFIG.API_BASE_URL.replace(/\/$/, "")}${endpoint}`, {
       ...options,
       headers,
-      signal: AbortSignal.timeout(15000),
+      signal: options.signal
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
+        : AbortSignal.timeout(15000),
     });
 
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("Bu işlem için oturumunuzun yetkisi yok.");
+    }
     if (!response.ok) {
       const error: { detail?: unknown } | null = await response.json().catch(() => null);
       throw new Error(typeof error?.detail === "string"

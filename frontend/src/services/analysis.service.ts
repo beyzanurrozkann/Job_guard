@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api-client";
+import { AuthService } from "@/services/auth.service";
 import { CONFIG } from "@/lib/config";
 import { MOCK_SCENARIOS } from "@/mocks/demo-data";
 import type { AnalysisResultData, CompanyVerificationData } from "@/mocks/demo-data";
@@ -19,21 +20,26 @@ interface AnalysisResponse {
   reasons: { id: string; type: string; title: string; description: string }[];
 }
 
-const SESSION_KEY = "ilankontrol_phase1_results";
+function resultKey() {
+  if (CONFIG.USE_MOCK_DATA) return "ilankontrol_results:demo";
+  const user = AuthService.getCurrentUser();
+  return user?.token && user.id ? `ilankontrol_results:user:${user.id}` : "ilankontrol_results:guest";
+}
 
 function getSessionResults(): AnalysisResultData[] {
   try {
-    const stored: unknown = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "[]");
+    const stored: unknown = JSON.parse(sessionStorage.getItem(resultKey()) ?? "[]");
     return Array.isArray(stored) ? stored : [];
   } catch {
     return [];
   }
 }
 
-function saveResult(result: AnalysisResultData): AnalysisResultData {
+function saveResult(result: AnalysisResultData, key = resultKey()): AnalysisResultData {
+  if (key !== resultKey()) throw new Error("Oturum değişti. Analizi yeniden başlatın.");
   try {
     const results = getSessionResults();
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify([result, ...results].slice(0, 20)));
+    sessionStorage.setItem(key, JSON.stringify([result, ...results].slice(0, 20)));
   } catch {
     // Sonuç, depolama kullanılamadığında da analiz ekranında gösterilebilir.
   }
@@ -91,11 +97,14 @@ export const AnalysisService = {
       });
     }
 
+    const key = resultKey();
+    const user = AuthService.getCurrentUser();
     const data = await apiClient<AnalysisResponse>("/analyze", {
       method: "POST",
-      body: JSON.stringify({ text }),
+      headers: user?.token ? { Authorization: `Bearer ${user.token}` } : undefined,
+      body: JSON.stringify({ text, user_id: user?.token ? user.id : undefined }),
     });
-    return saveResult(adaptResult(data, { ...payload, text }));
+    return saveResult(adaptResult(data, { ...payload, text }), key);
   },
 
   async analyzeJobPostingImage(file: File): Promise<AnalysisResultData> {
@@ -107,12 +116,14 @@ export const AnalysisService = {
       throw new Error("Demo modunda OCR çalıştırılmaz. Metin analizi örneklerini kullanabilirsiniz.");
     }
 
+    const key = resultKey();
+    const user = AuthService.getCurrentUser();
     const formData = new FormData();
     formData.append("file", file);
-    const data = await apiClient<AnalysisResponse>("/analyze-image", { method: "POST", body: formData });
+    const data = await apiClient<AnalysisResponse>("/analyze-image", { method: "POST", body: formData, headers: user?.token ? { Authorization: `Bearer ${user.token}` } : undefined });
     if (!data.extracted_text?.trim() || data.extracted_text.startsWith("Ekran Görüntüsü Analizi (Vision OCR).")) {
       throw new Error("OCR hizmeti görselden okunmuş bir ilan metni döndürmedi.");
     }
-    return saveResult(adaptResult(data));
+    return saveResult(adaptResult(data), key);
   },
 };
