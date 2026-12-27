@@ -96,7 +96,7 @@ CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 
 -- ========================================================
 -- 8. Başlangıç Kullanıcı Hesapları (Seed Data)
--- Parolalar güvenli SHA-256 + salt ile özetlenmiştir.
+-- Parolalar backend ile aynı yöntemle (PBKDF2-SHA256, 310000 tur, rastgele salt) özetlenmiştir.
 -- ========================================================
 
 -- Admin: admin@ilankontrol.com / Admin123!
@@ -105,7 +105,7 @@ VALUES (
     'usr-admin-01',
     'Sistem Yöneticisi',
     'admin@ilankontrol.com',
-    '48c7cdc3f2e5f78a96881f1aedb4311878ff7e9217385d0429343fd4977c0b21',
+    'pbkdf2_sha256$310000$MS2WIpa790H2NG6YZQ9ewg==$6J3Zz_OGJeBjiCuQJSz-3-uqcEYEiOhx9D2YvhLJTKM=',
     'admin',
     TRUE,
     TRUE,
@@ -118,7 +118,7 @@ VALUES (
     'usr-mod-01',
     'Moderatör Yetkilisi',
     'moderator@ilankontrol.com',
-    '9b0001443e8a93717815c0c7fc42c5bf35b7248f68f0f12d739402929e27468e',
+    'pbkdf2_sha256$310000$FLSwglFoP3Y8brKE54CdNQ==$hY7vAXSJF3x2lEi8ycfxee14gMxMy037OBI1HagTCHA=',
     'moderator',
     TRUE,
     TRUE,
@@ -131,7 +131,7 @@ VALUES (
     'usr-user-01',
     'Ahmet Yılmaz',
     'kullanici@ilankontrol.com',
-    '16a23cbf069f9c716c40ed6b98f492609bf5af5673bf67f0081422b1a4ea2e00',
+    'pbkdf2_sha256$310000$COVdfAFmkD1vm7ZcJwSaRA==$6_V7jJGKgBx2PWbqaJu4-3BFk8IyUOTC4tcaVefcr1k=',
     'user',
     TRUE,
     TRUE,
@@ -144,7 +144,7 @@ VALUES (
     'usr-visitor-01',
     'Misafir Ziyaretçi',
     'ziyaretci@ilankontrol.com',
-    'fea99233e410d93ea0688e670b3fc5c67de49ab71b7af1158cf8a871374ca91a',
+    'pbkdf2_sha256$310000$Pdh20kcP8E19fx7AOz90ww==$e5e9qMhKbFpYuXk0lG4dbqFW3c5Uhh8VNEVqjGwJFKQ=',
     'visitor',
     TRUE,
     TRUE,
