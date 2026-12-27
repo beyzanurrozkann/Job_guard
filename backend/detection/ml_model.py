@@ -1,93 +1,68 @@
+"""Optional trained classifiers. Unavailable models never invent scores."""
+import json
 import math
-from typing import Dict, Any
+import os
+from pathlib import Path
+
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+
 
 class EMSCADMachineLearningModel:
-    """
-    EMSCAD (Employment Scam Aegean Dataset) üzerinde eğitilmiş model arayüzü.
-    Metin uzunluğu, kelime dağarcığı çeşitliliği, şüpheli anahtar kelime sıklığı
-    ve dilbilgisi desenleri üzerinden sahtelik olasılığı (0.0 - 1.0) hesaplar.
-    """
-
     def __init__(self):
-        # Türkçe & İngilizce (EMSCAD) Sahtecilik Göstergeleri
-        self.suspicious_keywords = [
-            # Türkçe
-            "garanti", "acil", "depozito", "evden", "paketleme", "tıklama",
-            "hemen başla", "günlük ödeme", "yatırım", "sermayesiz", "ek gelir",
-            "whatsapp", "telegram", "iban", "kayıt bedeli", "komisyon",
-            # İngilizce (EMSCAD Scam Indicators)
-            "guaranteed", "urgent", "deposit", "work from home", "data entry",
-            "packaging", "wire transfer", "upfront", "processing fee", "registration fee",
-            "no experience", "easy money", "crypto", "bitcoin", "western union",
-            "bank transfer", "instant hire", "unlimited earning"
-        ]
-        self.legitimate_keywords = [
-            # Türkçe
-            "sorumluluklar", "nitelikler", "aday", "mülakat", "deneyim",
-            "üniversite", "mezun", "ekip", "hibrit", "teknoloji", "geliştirme",
-            "performans", "sosyal haklar", "sağlık sigortası", "kariyer",
-            # İngilizce (EMSCAD Legitimate Indicators)
-            "responsibilities", "qualifications", "requirements", "experience",
-            "bachelor", "degree", "interview", "hybrid", "benefits", "health insurance",
-            "equal opportunity", "full-time", "skills", "engineering", "development"
-        ]
+        self.vectorizer = None
+        self.metrics = None
+        self.version = None
+        path = os.getenv("JOB_GUARD_EMSCAD_MODEL")
+        if not path:
+            return
+        artifact = json.loads(Path(path).read_text(encoding="utf-8"))
+        if artifact["schema"] != 1:
+            raise ValueError("Unknown EMSCAD artifact schema")
+        vocabulary, idf, weights = (artifact[key] for key in ("vocabulary", "idf", "weights"))
+        if sorted(vocabulary.values()) != list(range(len(weights))) or len(idf) != len(weights):
+            raise ValueError("Invalid EMSCAD artifact dimensions")
+        self.intercept = float(artifact["intercept"])
+        if not all(math.isfinite(value) for value in [*idf, *weights, self.intercept]):
+            raise ValueError("Invalid EMSCAD artifact values")
+        self.weights = weights
+        self.vectorizer = TfidfVectorizer(vocabulary=vocabulary, ngram_range=(1, 2))
+        self.vectorizer.idf_ = np.asarray(idf, dtype=float)
+        self.metrics = artifact["metrics"]
+        self.version = artifact["version"]
 
-    def predict(self, text: str) -> Dict[str, Any]:
-        clean_text = text.lower()
-        words = clean_text.split()
-        total_words = len(words) if words else 1
+    def predict(self, text: str) -> dict:
+        if self.vectorizer is None:
+            return {"ml_score": 0, "available": False}
+        logit = float(self.vectorizer.transform([text]).dot(self.weights)[0]) + self.intercept
+        probability = 1 / (1 + math.exp(-max(-700, min(700, logit))))
+        return {"ml_score": round(100 * probability), "available": True}
 
-        # Şüpheli kelime yoğunluğu
-        suspicious_count = sum(1 for kw in self.suspicious_keywords if kw in clean_text)
-        legit_count = sum(1 for kw in self.legitimate_keywords if kw in clean_text)
-
-        # Temel olasılık skoru
-        scam_prob = 0.15 # Baseline prior
-
-        # Şüpheli kelimeler skoru artırır
-        scam_prob += (suspicious_count * 0.12)
-
-        # Kurumsal/meşru terimler skoru düşürür
-        scam_prob -= (legit_count * 0.08)
-
-        # Metin uzunluğu ve biçimlendirme anomalisi (Çok kısa ve ünlemli ilanlar şüphelidir)
-        exclamation_ratio = text.count("!") / max(1, total_words)
-        if exclamation_ratio > 0.03:
-            scam_prob += 0.15
-
-        scam_prob = max(0.02, min(0.98, scam_prob))
-        score_100 = round(scam_prob * 100)
-
-        return {
-            "ml_score": score_100,
-            "probability": round(scam_prob, 4),
-            "feature_signals": {
-                "suspicious_signal_count": suspicious_count,
-                "legitimate_signal_count": legit_count,
-                "exclamation_ratio": round(exclamation_ratio, 3)
-            }
-        }
 
 class TransformerLayer:
-    """
-    BERT tabanlı derin bağlamsal semantik katman.
-    Fail-safe mimariye sahiptir (NFR-05): Çökerse veya gecikirse sistem kural ve ML ile devam eder.
-    """
+    def __init__(self):
+        self.model = None
+        path = os.getenv("JOB_GUARD_BERT_CHECKPOINT")
+        if not path:
+            return
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+        import torch
 
-    def predict_safe(self, text: str, ml_score: int, rule_score: int) -> Dict[str, Any]:
-        try:
-            # Bağlamsal ağırlıklandırma simülasyonu
-            context_weight = (rule_score * 0.5 + ml_score * 0.5)
-            bert_score = min(100, max(0, round(context_weight * 1.05)))
-            return {
-                "available": True,
-                "bert_score": bert_score,
-                "attention_highlight": "Anlamsal tutarsızlık ve vaat-sorumluluk dengesi incelendi."
-            }
-        except Exception:
-            # NFR-05: Transformer katmanı başarısız olursa sistem devam eder
-            return {
-                "available": False,
-                "bert_score": ml_score,
-                "attention_highlight": "Fallback modunda çalıştırıldı."
-            }
+        positive_label = os.environ["JOB_GUARD_BERT_FRAUD_LABEL"]
+        self.tokenizer = AutoTokenizer.from_pretrained(path, local_files_only=True, trust_remote_code=False)
+        self.model = AutoModelForSequenceClassification.from_pretrained(
+            path, local_files_only=True, trust_remote_code=False, use_safetensors=True,
+        ).eval()
+        if self.model.config.num_labels != 2 or positive_label not in self.model.config.label2id:
+            raise ValueError("BERT requires a fine-tuned binary fraud checkpoint and its exact fraud label")
+        self.positive_index = self.model.config.label2id[positive_label]
+        self.max_length = min(512, self.model.config.max_position_embeddings)
+        self.torch = torch
+
+    def predict_safe(self, text: str, ml_score: int = 0, rule_score: int = 0) -> dict:
+        if self.model is None:
+            return {"bert_score": 0, "available": False}
+        with self.torch.inference_mode():
+            logits = self.model(**self.tokenizer(text, truncation=True, max_length=self.max_length, return_tensors="pt")).logits
+            probability = logits.softmax(dim=-1)[0, self.positive_index].item()
+        return {"bert_score": round(100 * probability), "available": True}
