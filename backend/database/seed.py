@@ -76,8 +76,10 @@ def verify_password(password: str, password_hash: str) -> bool:
     return hmac.compare_digest(actual_digest, expected_digest)
 
 
-def seed_database() -> None:
+def seed_database(*, include_demo: bool = True) -> None:
     Base.metadata.create_all(bind=engine)
+    if not include_demo:
+        return
     with SessionLocal() as db:
         for values in SEED_USERS:
             existing_user = db.scalar(

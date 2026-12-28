@@ -16,17 +16,12 @@ def combine_all_scores(
     company_penalty = company_res.get("risk_penalty", 0)
     is_spoofing = company_res.get("is_spoofing", False)
 
-    # Ağırlıklı kombinasyon:
-    # Kural Motoru: %35
-    # ML Modeli: %20
-    # BERT Katmanı: %20
-    # Şirket / Web Sitesi AI Doğrulaması: %25
-    weighted_score = (
-        (rule_score * 0.35) +
-        (ml_score * 0.20) +
-        (bert_score * 0.20) +
-        (company_penalty * 0.25)
-    )
+    weights = [(rule_score, 0.35), (company_penalty, 0.25)]
+    if ml_res.get("available", True):
+        weights.append((ml_score, 0.20))
+    if bert_res.get("available", True):
+        weights.append((bert_score, 0.20))
+    weighted_score = sum(score * weight for score, weight in weights) / sum(weight for _, weight in weights)
 
     # Eğer AI Ajanı kurumsal marka taklidi (spoofing) tespit ettiyse taban risk en az 75 olur
     if is_spoofing:
@@ -68,7 +63,7 @@ def combine_all_scores(
             "id": "clean_posting",
             "type": "success",
             "title": "Şüpheli Örüntüye Rastlanmadı",
-            "description": "Kural motoru, ML modeli ve web sitesi AI analizi ilanda belirgin bir risk unsuru saptamadı."
+            "description": "Kullanılabilir analiz katmanlarında belirgin bir risk unsuru saptanmadı."
         })
 
     return {
@@ -79,7 +74,8 @@ def combine_all_scores(
             "ml_score": ml_score,
             "bert_score": bert_score,
             "company_penalty": company_penalty,
-            "transformer_available": bert_res.get("available", True)
+            "transformer_available": bert_res.get("available", True),
+            "ml_available": ml_res.get("available", True)
         },
         "company_verification": company_res,
         "reasons": all_reasons
