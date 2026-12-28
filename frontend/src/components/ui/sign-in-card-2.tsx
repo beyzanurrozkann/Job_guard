@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
-import { Mail, Lock, Eye, EyeClosed, ArrowRight, ShieldCheck, UserCheck, ShieldAlert, Cpu } from 'lucide-react';
+import { Mail, Lock, Eye, EyeClosed, ArrowRight, ShieldCheck } from 'lucide-react';
 import { cn } from "@/lib/utils"
 import { AuthService } from "@/services/auth.service"
 
@@ -34,8 +34,7 @@ export function Component({ onSuccess }: SignInCardProps) {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [focusedInput, setFocusedInput] = useState<string | null>(null);
-  const [rememberMe, setRememberMe] = useState(false);
-  const [selectedRole, setSelectedRole] = useState<"user" | "moderator" | "admin" | "visitor">("user");
+  const [error, setError] = useState("");
 
   // For 3D card effect - increased rotation range for more pronounced 3D effect
   const mouseX = useMotionValue(0);
@@ -54,30 +53,18 @@ export function Component({ onSuccess }: SignInCardProps) {
     mouseY.set(0);
   };
 
-  // Hızlı Rol Seçimi (Test Kolaylığı)
-  const handleSelectRolePreset = (role: "user" | "moderator" | "admin" | "visitor") => {
-    setSelectedRole(role);
-    if (role === "admin") {
-      setEmail("admin@ilankontrol.com");
-      setPassword("Admin123!");
-    } else if (role === "moderator") {
-      setEmail("moderator@ilankontrol.com");
-      setPassword("Mod123!");
-    } else if (role === "user") {
-      setEmail("kullanici@ilankontrol.com");
-      setPassword("User123!");
-    } else {
-      setEmail("ziyaretci@ilankontrol.com");
-      setPassword("Visitor123!");
-    }
-  };
-
   const handleLoginSubmit = async (event?: React.FormEvent) => {
     if (event) event.preventDefault();
+    if (isLoading) return;
+    setError("");
+    if (!email.trim() || !password) {
+      setError("E-posta ve şifre zorunludur.");
+      return;
+    }
     setIsLoading(true);
 
     try {
-      const user = await AuthService.login(email || "kullanici@ilankontrol.com", password || "User123!");
+      const user = await AuthService.login(email.trim(), password);
       setIsLoading(false);
       if (onSuccess) {
         onSuccess(user.role, user.email);
@@ -93,9 +80,9 @@ export function Component({ onSuccess }: SignInCardProps) {
           router.push("/panel");
         }
       }
-    } catch (e) {
+    } catch (err: unknown) {
       setIsLoading(false);
-      console.warn("Giriş işlemi tamamlanırken hata oluştu:", e);
+      setError(err instanceof Error ? err.message : "Giriş yapılamadı. Tekrar deneyin.");
     }
   };
 
@@ -216,78 +203,6 @@ export function Component({ onSuccess }: SignInCardProps) {
                 </motion.p>
               </div>
 
-              {/* Hızlı Rol Seçim Butonları (4 Rol) */}
-              <div className="mb-5 space-y-1.5">
-                <span className="text-[11px] font-semibold text-zinc-400 block mb-1">
-                  Hızlı Rol ile Test Et (Kademeli Giriş):
-                </span>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectRolePreset("user")}
-                    className={`p-2 rounded-xl border flex items-center gap-1.5 transition-all text-left ${
-                      selectedRole === "user"
-                        ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
-                        : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-850"
-                    }`}
-                  >
-                    <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <div>
-                      <span className="font-bold block leading-none">Kayıtlı Kullanıcı</span>
-                      <span className="text-[10px] text-zinc-500">Geçmiş & Rapor</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectRolePreset("moderator")}
-                    className={`p-2 rounded-xl border flex items-center gap-1.5 transition-all text-left ${
-                      selectedRole === "moderator"
-                        ? "bg-amber-500/20 border-amber-500/50 text-amber-300"
-                        : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-850"
-                    }`}
-                  >
-                    <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                    <div>
-                      <span className="font-bold block leading-none">Moderatör</span>
-                      <span className="text-[10px] text-zinc-500">İhbar Kuyruğu</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectRolePreset("admin")}
-                    className={`p-2 rounded-xl border flex items-center gap-1.5 transition-all text-left ${
-                      selectedRole === "admin"
-                        ? "bg-purple-500/20 border-purple-500/50 text-purple-300"
-                        : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-850"
-                    }`}
-                  >
-                    <Cpu className="w-3.5 h-3.5 text-purple-400" />
-                    <div>
-                      <span className="font-bold block leading-none">Yönetici (Admin)</span>
-                      <span className="text-[10px] text-zinc-500">Model Eğitimi</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSelectRolePreset("visitor")}
-                    className={`p-2 rounded-xl border flex items-center gap-1.5 transition-all text-left ${
-                      selectedRole === "visitor"
-                        ? "bg-blue-500/20 border-blue-500/50 text-blue-300"
-                        : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-850"
-                    }`}
-                  >
-                    <div className="w-3.5 h-3.5 rounded-full bg-blue-400/50" />
-                    <div>
-                      <span className="font-bold block leading-none">Ziyaretçi</span>
-                      <span className="text-[10px] text-zinc-500">Anonim Analiz</span>
-                    </div>
-                  </button>
-                </div>
-              </div>
-
               {/* Login Form */}
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 <div className="space-y-3">
@@ -336,18 +251,8 @@ export function Component({ onSuccess }: SignInCardProps) {
                   </div>
                 </div>
 
-                {/* Remember me & Forgot password */}
-                <div className="flex items-center justify-between pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={() => setRememberMe(!rememberMe)}
-                      className="h-3.5 w-3.5 rounded border border-zinc-700 bg-zinc-900 accent-emerald-500"
-                    />
-                    <span className="text-xs text-zinc-400 hover:text-zinc-300">Beni hatırla</span>
-                  </label>
-                  
+                {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+                <div className="flex justify-end pt-1">
                   <Link href="/sifremi-unuttum" className="text-xs text-zinc-400 hover:text-emerald-400 transition-colors">
                     Şifremi unuttum
                   </Link>
@@ -367,7 +272,7 @@ export function Component({ onSuccess }: SignInCardProps) {
                         <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
                       ) : (
                         <span className="flex items-center gap-1.5">
-                          {selectedRole === "moderator" ? "Moderatör Paneline Gir" : selectedRole === "admin" ? "Yönetici Paneline Gir" : "Giriş Yap"}
+                          Giriş Yap
                           <ArrowRight className="w-3.5 h-3.5 group-hover/button:translate-x-1 transition-transform" />
                         </span>
                       )}
@@ -388,13 +293,12 @@ export function Component({ onSuccess }: SignInCardProps) {
                   </Link>
                 </div>
                 <div>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectRolePreset("visitor")}
+                  <Link
+                    href="/analiz"
                     className="text-zinc-500 hover:text-zinc-400 text-[11px] underline cursor-pointer"
                   >
                     veya Ziyaretçi Olarak Devam Et
-                  </button>
+                  </Link>
                 </div>
               </div>
 

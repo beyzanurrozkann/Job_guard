@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   KeyRound,
   RotateCcw,
-  Sparkles,
   AlertCircle
 } from "lucide-react";
 import { AuthService } from "@/services/auth.service";
@@ -33,7 +32,6 @@ export default function KayitPage() {
 
   // Doğrulama Kodu State
   const [verificationCode, setVerificationCode] = useState("");
-  const [devCode, setDevCode] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(60);
   const canResend = step === 2 && countdown === 0;
 
@@ -45,8 +43,8 @@ export default function KayitPage() {
   // Şifre Gücü Hesaplama
   const getPasswordStrength = () => {
     if (!password) return { label: "", color: "" };
-    if (password.length < 6) return { label: "Zayıf", color: "text-red-400 bg-red-500/20" };
-    if (password.length < 10) return { label: "Orta", color: "text-amber-400 bg-amber-500/20" };
+    if (password.length < 8) return { label: "Zayıf", color: "text-red-400 bg-red-500/20" };
+    if (password.length < 12) return { label: "Orta", color: "text-amber-400 bg-amber-500/20" };
     return { label: "Güçlü", color: "text-emerald-400 bg-emerald-500/20" };
   };
 
@@ -75,22 +73,19 @@ export default function KayitPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("Şifreniz en az 6 karakter olmalıdır.");
+    if (password.length < 8) {
+      setError("Şifreniz en az 8 karakter olmalıdır.");
       return;
     }
 
     setIsLoading(true);
     try {
-      const res = await AuthService.sendVerificationCode({
+      await AuthService.sendVerificationCode({
         email: email.trim(),
-        full_name: name.trim(),
-        password: password
+        full_name: name.trim()
       });
 
-      if (res.dev_code) {
-        setDevCode(res.dev_code);
-      }
+      setVerificationCode("");
       setSuccessMessage("6 haneli onay kodu e-posta adresinize gönderildi.");
       setStep(2);
       setCountdown(60);
@@ -107,14 +102,11 @@ export default function KayitPage() {
     setError("");
     setIsLoading(true);
     try {
-      const res = await AuthService.sendVerificationCode({
+      await AuthService.sendVerificationCode({
         email: email.trim(),
-        full_name: name.trim(),
-        password: password
+        full_name: name.trim()
       });
-      if (res.dev_code) {
-        setDevCode(res.dev_code);
-      }
+      setVerificationCode("");
       setSuccessMessage("Yeni doğrulama kodu gönderildi.");
       setCountdown(60);
     } catch (err: unknown) {
@@ -131,22 +123,22 @@ export default function KayitPage() {
     setSuccessMessage("");
 
     const codeToVerify = verificationCode.trim();
-    if (codeToVerify.length !== 6) {
+    if (!/^\d{6}$/.test(codeToVerify)) {
       setError("Lütfen 6 haneli doğrulama kodunu eksiksiz giriniz.");
       return;
     }
 
     setIsLoading(true);
     try {
-      await AuthService.verifyCodeAndRegister({
+      const profile = await AuthService.verifyCodeAndRegister({
         email: email.trim(),
         code: codeToVerify,
-        full_name: name.trim()
+        password
       });
 
-      setSuccessMessage("Hesabınız başarıyla doğrulandı ve açıldı! Yönlendiriliyorsunuz...");
+      setSuccessMessage("Hesabınız doğrulandı. Yönlendiriliyorsunuz...");
       setTimeout(() => {
-        router.push("/panel");
+        router.push(profile ? "/panel" : "/giris");
       }, 1200);
     } catch (err: unknown) {
       setError(err instanceof Error && err.message ? err.message : "Kod doğrulanamadı. Lütfen kontrol edip tekrar deneyin.");
@@ -278,9 +270,10 @@ export default function KayitPage() {
                 <input
                   type="password"
                   required
+                  maxLength={256}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="En az 6 karakter"
+                  placeholder="En az 8 karakter"
                   className="w-full p-2.5 pl-9 rounded-xl bg-zinc-900 border border-zinc-800 text-white outline-none focus:border-emerald-500/50 transition-colors"
                 />
               </div>
@@ -336,25 +329,6 @@ export default function KayitPage() {
         {/* ADIM 2: 6 HANELİ E-POSTA KODU ONAYI */}
         {step === 2 && (
           <form onSubmit={handleVerifyCode} className="space-y-4 text-xs">
-            {/* Geliştirici / Test Kodu Otomatik Doldurma Butonu */}
-            {devCode && (
-              <div className="p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-800/50 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-cyan-400" />
-                  <span className="text-[11px] text-zinc-300">
-                    Oluşturulan Kod: <strong className="text-cyan-400 tracking-wider font-mono">{devCode}</strong>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setVerificationCode(devCode)}
-                  className="px-2 py-1 rounded-md bg-cyan-500/20 text-cyan-300 text-[10px] font-bold hover:bg-cyan-500/30 transition-colors"
-                >
-                  Otomatik Doldur
-                </button>
-              </div>
-            )}
-
             <div>
               <label className="block text-zinc-400 mb-1.5 text-center">
                 6 Haneli Doğrulama Kodunu Girin
@@ -362,6 +336,8 @@ export default function KayitPage() {
               <div className="relative">
                 <input
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   required
                   autoFocus
