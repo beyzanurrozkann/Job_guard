@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useSyncExternalStore, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -16,15 +16,22 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  Bell,
-  User,
-  ShieldAlert,
-  ArrowRight,
-  Info,
-  ExternalLink,
 } from "lucide-react";
-import { AuthService, UserProfile } from "@/services/auth.service";
+import { AuthService } from "@/services/auth.service";
 import { CONFIG } from "@/lib/config";
+
+function subscribeToAuth(refresh: () => void) {
+  window.addEventListener("storage", refresh);
+  return () => window.removeEventListener("storage", refresh);
+}
+
+function getAuthSnapshot() {
+  try {
+    return localStorage.getItem("ilankontrol_auth");
+  } catch {
+    return null;
+  }
+}
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -35,23 +42,10 @@ interface AppShellProps {
 export function AppShell({ children, pageTitle, pageSubtitle }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const storedAuth = useSyncExternalStore(subscribeToAuth, getAuthSnapshot, () => null);
+  const currentUser = useMemo(() => storedAuth ? AuthService.getCurrentUser() : null, [storedAuth]);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isClient, setIsClient] = useState(false);
-
-  useEffect(() => {
-    setIsClient(true);
-    const user = AuthService.getCurrentUser();
-    setCurrentUser(user);
-
-    const handleStorage = () => {
-      setCurrentUser(AuthService.getCurrentUser());
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
-
   const handleLogout = () => {
     AuthService.logout();
     router.push("/");
@@ -79,7 +73,7 @@ export function AppShell({ children, pageTitle, pageSubtitle }: AppShellProps) {
       ? [
           {
             href: "/yonetim",
-            label: "Model Yönetimi",
+            label: "Yönetim Paneli",
             icon: Cpu,
             badge: "Admin",
           },
@@ -147,7 +141,7 @@ export function AppShell({ children, pageTitle, pageSubtitle }: AppShellProps) {
           )}
 
           {/* Kullanıcı Rozeti */}
-          {isClient && currentUser ? (
+          {currentUser ? (
             <div className="flex items-center gap-2.5">
               <div className="hidden md:flex flex-col text-right">
                 <span className="text-xs font-semibold text-white leading-tight">
