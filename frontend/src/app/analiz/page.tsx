@@ -366,7 +366,15 @@ function AnalizContent() {
                 </div>
               </div>
 
-              <div className="p-8 border-2 border-dashed border-zinc-800 rounded-2xl flex flex-col items-center justify-center text-center space-y-3 bg-zinc-900/30">
+              <div
+                className="p-8 border-2 border-dashed border-zinc-800 rounded-2xl flex flex-col items-center justify-center text-center space-y-3 bg-zinc-900/30"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const file = event.dataTransfer.files[0];
+                  if (file) void processImageFile(file);
+                }}
+              >
                 <div className="p-3 rounded-full bg-emerald-500/10 text-emerald-400">
                   <Upload className="w-6 h-6" />
                 </div>
@@ -378,13 +386,14 @@ function AnalizContent() {
                     PNG, JPG veya WEBP formatındaki WhatsApp, Telegram veya ilan siteleri görüntüleri
                   </span>
                 </div>
-                <label className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 hover:text-white hover:bg-zinc-800 cursor-pointer">
+                <label className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 hover:text-white hover:bg-zinc-800 cursor-pointer focus-within:ring-2 focus-within:ring-emerald-400">
                   <span>Görsel Dosyası Seç</span>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     onChange={handleImageUpload}
-                    className="hidden"
+                    disabled={isAnalyzing || detailLoading}
+                    className="sr-only"
                   />
                 </label>
               </div>
