@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge } = require("electron");
 
 // Güvenli kısıtlı köprü (contextIsolation: true, nodeIntegration: false)
 contextBridge.exposeInMainWorld("electronAPI", {
