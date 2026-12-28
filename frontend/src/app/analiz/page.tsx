@@ -16,6 +16,7 @@ import {
   X,
   Info,
 } from "lucide-react";
+import { ReportForm } from "@/components/report-form";
 import { AnalysisService } from "@/services/analysis.service";
 import { AnalysisResultData, MOCK_SCENARIOS } from "@/mocks/demo-data";
 
@@ -32,32 +33,44 @@ function AnalizContent() {
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const analyzing = React.useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResultData | null>(null);
-  // Var olan bir analiz ID'si sorgu parametresiyle geldiyse onu aç
+  const [detailLoading, setDetailLoading] = useState(false);
   useEffect(() => {
-    const loadResult = () => {
-      const found = AnalysisService.getSessionResults().find((item) => item.id === existingId);
-      if (found) {
-        setResult(found);
-        setInputText(found.posting_text);
-        if (found.company_name) setCompanyName(found.company_name);
-        if (found.source_url) setSourceUrl(found.source_url);
-      }
-    };
-    const clearForSessionChange = (event: Event) => {
-      if (event instanceof StorageEvent && event.key && event.key !== "ilankontrol_auth") return;
+    let request: AbortController | undefined;
+    function refresh() {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
       setResult(null);
+      setError(null);
       setInputText("");
       setCompanyName("");
       setSourceUrl("");
       setSelectedImage(null);
       setPasteNotice(null);
+      setDetailLoading(Boolean(existingId));
+      if (!existingId) return;
+      void AnalysisService.loadResult(existingId, controller.signal).then((found) => {
+        if (controller.signal.aborted) return;
+        setResult(found);
+        setInputText(found.posting_text);
+        setCompanyName(found.company_name ?? "");
+        setSourceUrl(found.source_url ?? "");
+      }).catch((err: unknown) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Analiz kaydı alınamadı.");
+      }).finally(() => {
+        if (!controller.signal.aborted) setDetailLoading(false);
+      });
+    }
+    queueMicrotask(() => { if (!request) refresh(); });
+    window.addEventListener("storage", refresh);
+    return () => {
+      request ??= new AbortController();
+      request.abort();
+      window.removeEventListener("storage", refresh);
     };
-
-    loadResult();
-    window.addEventListener("storage", clearForSessionChange);
-    return () => window.removeEventListener("storage", clearForSessionChange);
   }, [existingId]);
 
   useEffect(() => {
@@ -68,6 +81,8 @@ function AnalizContent() {
   }, [selectedImage]);
 
   const processImageFile = React.useCallback(async (file: File) => {
+    if (analyzing.current) return;
+    analyzing.current = true;
     setSelectedImage(file);
     setActiveTab("image");
     setError(null);
@@ -87,6 +102,7 @@ function AnalizContent() {
       setError(err instanceof Error ? err.message : "Görsel analizi sırasında hata oluştu.");
       setPasteNotice(null);
     } finally {
+      analyzing.current = false;
       setIsAnalyzing(false);
     }
   }, []);
@@ -116,11 +132,13 @@ function AnalizContent() {
   const charCount = inputText.length;
 
   const handleAnalyzeText = async () => {
+    if (analyzing.current || detailLoading) return;
     const text = inputText.trim();
     if (!text) {
       setError("Lütfen analiz edilecek bir ilan metni girin veya yukarıdaki hazır örneklerden birini seçin.");
       return;
     }
+    analyzing.current = true;
     setError(null);
     setIsAnalyzing(true);
     setResult(null);
@@ -135,13 +153,15 @@ function AnalizContent() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Analiz sırasında bir hata oluştu.");
     } finally {
+      analyzing.current = false;
       setIsAnalyzing(false);
     }
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      processImageFile(e.target.files[0]);
+      void processImageFile(e.target.files[0]);
+      e.target.value = "";
     }
   };
 
@@ -309,7 +329,7 @@ function AnalizContent() {
                   <button
                     type="button"
                     onClick={handleAnalyzeText}
-                    disabled={isAnalyzing}
+                    disabled={isAnalyzing || detailLoading}
                     className={`px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-all cursor-pointer ${
                       isAnalyzing
                         ? "bg-zinc-800 text-zinc-400 cursor-wait"
@@ -362,7 +382,7 @@ function AnalizContent() {
                   <span>Görsel Dosyası Seç</span>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp"
                     onChange={handleImageUpload}
                     className="hidden"
                   />
@@ -407,6 +427,7 @@ function AnalizContent() {
         </div>
 
         {/* 2. Sonuç Alanı (Risk Gauge, Uyarılar & Etik Dil) */}
+        {detailLoading && <p role="status">Analiz kaydı yükleniyor…</p>}
         {result && (
           <div className="p-6 md:p-8 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-6">
 
@@ -456,23 +477,29 @@ function AnalizContent() {
               </div>
 
               {/* Model Döküm Göstergesi */}
-              <div className="flex items-center gap-4 text-xs font-mono bg-zinc-900/60 p-4 rounded-xl border border-zinc-800/80">
+              <div className="flex flex-wrap items-center gap-4 text-xs font-mono bg-zinc-900/60 p-4 rounded-xl border border-zinc-800/80">
                 <div>
                   <span className="text-[10px] text-zinc-500 block">Kural Motoru</span>
-                  <span className="text-sm font-bold text-white">{result.rule_score}</span>
+                  <span className="text-sm font-bold text-white">{result.rule_score ?? "Kayıt yok"}</span>
                 </div>
                 <div className="w-[1px] h-8 bg-zinc-800" />
                 <div>
                   <span className="text-[10px] text-zinc-500 block">EMSCAD ML</span>
-                  <span className="text-sm font-bold text-white">{result.ml_score}</span>
+                  <span className="text-sm font-bold text-white">{result.ml_score ?? "Kullanılamıyor"}</span>
                 </div>
                 <div className="w-[1px] h-8 bg-zinc-800" />
                 <div>
-                  <span className="text-[10px] text-zinc-500 block">Model Sürümü</span>
-                  <span className="text-xs font-bold text-emerald-400">{result.model_version}</span>
+                  <span className="text-[10px] text-zinc-500 block">BERT</span>
+                  <span className="text-xs font-bold text-emerald-400">{result.bert_score ?? "Kullanılamıyor"}</span>
                 </div>
               </div>
             </div>
+
+            {result.from_image && <section className="space-y-2 rounded-xl border border-zinc-800 p-4">
+              <h3 className="font-semibold">Görselden okunan metin</h3>
+              <p className="whitespace-pre-wrap break-words text-sm text-zinc-300">{result.posting_text}</p>
+            </section>}
+            {!result.is_mock && <ReportForm key={result.id} analysisId={result.id} text={result.posting_text} />}
 
             {result.company_verification && (
               <section className="p-5 rounded-2xl border border-zinc-800 space-y-3">
@@ -508,7 +535,7 @@ function AnalizContent() {
                     {filteredWarnings.length === 0 ? (
                       <div className="p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-emerald-300 text-xs flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                        <span>İlanda risk artıran herhangi bir olumsuz işaret bulunmadı. Kurumsal kimlik ve web sitesi teyit edildi.</span>
+                        <span>Bu kayıt için risk uyarısı bulunmuyor.</span>
                       </div>
                     ) : (
                       <div className="space-y-3">

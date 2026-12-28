@@ -1,7 +1,7 @@
 import { apiClient } from "@/lib/api-client";
 import { CONFIG } from "@/lib/config";
 import { AnalysisService } from "@/services/analysis.service";
-import { AuthService } from "@/services/auth.service";
+import { bearerHeaders } from "@/services/bearer";
 
 export interface HistoryEntry {
   id: string;
@@ -11,6 +11,8 @@ export interface HistoryEntry {
   final_score: number;
   created_at: string;
   is_mock?: boolean;
+  risk_label?: string;
+  source_url?: string;
 }
 
 export function riskLevel(score: number) {
@@ -32,17 +34,8 @@ export async function loadHistory(signal: AbortSignal): Promise<HistoryEntry[]> 
     }));
   }
 
-  const user = AuthService.getCurrentUser();
-  if (!user?.id || !user.token) throw new Error("Analiz geçmişi için doğrulanmış bir oturum gerekiyor.");
-
-  // Enable only once FastAPI checks every returned record against the authenticated principal.
-  if (process.env.NEXT_PUBLIC_AUTHORIZED_HISTORY !== "true") {
-    throw new Error("Analiz geçmişi, sunucu tarafında erişim doğrulaması hazır olduğunda açılacak.");
-  }
-
-  const query = new URLSearchParams({ user_id: user.id });
-  const response = await apiClient<{ items: HistoryEntry[] }>(`/history?${query}`, {
-    headers: { Authorization: `Bearer ${user.token}` },
+  const response = await apiClient<{ items: HistoryEntry[] }>("/history", {
+    headers: bearerHeaders(),
     cache: "no-store",
     signal,
   });

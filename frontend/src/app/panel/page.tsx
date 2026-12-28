@@ -13,6 +13,7 @@ import {
   Send,
   X,
 } from "lucide-react";
+import { AuthService } from "@/services/auth.service";
 import { AnalysisService } from "@/services/analysis.service";
 import { AnalysisResultData, MOCK_SCENARIOS } from "@/mocks/demo-data";
 
@@ -25,8 +26,12 @@ export default function PanelPage() {
   const [error, setError] = useState<string | null>(null);
   const history = useAnalysisHistory();
   const [recentAnalyses, setRecentAnalyses] = useState<AnalysisResultData[]>([]);
+  const [hasSession, setHasSession] = useState(false);
   useEffect(() => {
-    const syncResults = () => setRecentAnalyses(AnalysisService.getSessionResults());
+    const syncResults = () => {
+      setHasSession(Boolean(AuthService.getCurrentUser()));
+      setRecentAnalyses(AnalysisService.getSessionResults());
+    };
     syncResults();
     window.addEventListener("storage", syncResults);
     return () => window.removeEventListener("storage", syncResults);
@@ -104,20 +109,20 @@ export default function PanelPage() {
         {/* 1. Özet Kartları (Summary Cards) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 flex flex-col justify-between">
-            <span className="text-xs text-zinc-400">Toplam Analiz</span>
+            <span className="text-xs text-zinc-400">Gösterilen Analizler</span>
             <div className="my-2">
               <span className="text-3xl font-extrabold font-mono text-white">
-                {history.error || history.loading ? recentAnalyses.length : history.items.length}
+                {history.loading || (hasSession && history.error) ? "—" : hasSession ? history.items.length : recentAnalyses.length}
               </span>
             </div>
-            <span className="text-[11px] text-zinc-500">Bu tarayıcı oturumundaki analizler</span>
+            <span className="text-[11px] text-zinc-500">{hasSession ? "Geçmişten alınan son kayıtlar" : "Bu tarayıcı oturumundaki analizler"}</span>
           </div>
 
           <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 flex flex-col justify-between">
             <span className="text-xs text-red-400">Yüksek Riskli İlanlar</span>
             <div className="my-2">
               <span className="text-3xl font-extrabold font-mono text-red-400">
-                {history.error || history.loading ? recentAnalyses.filter((item) => item.risk_level === "high").length : history.items.filter((item) => riskLevel(item.final_score) === "Yüksek").length}
+                {history.loading || (hasSession && history.error) ? "—" : hasSession ? history.items.filter((item) => riskLevel(item.final_score) === "Yüksek").length : recentAnalyses.filter((item) => item.risk_level === "high").length}
               </span>
             </div>
             <span className="text-[11px] text-zinc-500">Kritik sahtecilik emareleri tespit edilenler</span>
@@ -127,7 +132,7 @@ export default function PanelPage() {
             <span className="text-xs text-zinc-400">Son Analiz Tarihi</span>
             <div className="my-2">
               <span className="text-sm font-bold font-mono text-emerald-400 line-clamp-1">
-                {history.items[0]?.created_at ?? recentAnalyses[0]?.analyzed_at ?? "Henüz analiz yok"}
+                {history.loading || (hasSession && history.error) ? "—" : (history.items[0]?.created_at ?? recentAnalyses[0]?.analyzed_at ?? "Henüz analiz yok")}
               </span>
             </div>
             <span className="text-[11px] text-zinc-500">Son gerçekleştirilen işlem</span>
@@ -288,15 +293,15 @@ export default function PanelPage() {
 
           <Link href="/gecmisim" className="text-sm text-emerald-400">Analiz geçmişini aç</Link>
           {history.loading && <p role="status">Geçmiş yükleniyor…</p>}
-          {history.error && <p role="status">{history.error} Bu panelde varsa oturum sonuçları gösterilir.</p>}
+          {hasSession && history.error && <p role="alert">{history.error}</p>}
           {history.items.length > 0 && (
             <ul className="space-y-2 text-sm">
               {history.items.slice(0, 5).map((item) => (
-                <li key={item.id}>{item.job_title || item.company_name || "İlan analizi"} · {item.final_score}/100 · {item.created_at}{item.is_mock && " · Demo"}</li>
+                <li key={item.id}><Link className="text-emerald-400 hover:underline" href={`/analiz?id=${encodeURIComponent(item.id)}`}>{item.job_title || item.company_name || "İlan analizi"} · {item.final_score}/100 · {item.created_at}{item.is_mock && " · Demo"}</Link></li>
               ))}
             </ul>
           )}
-          {history.items.length > 0 ? null : recentAnalyses.length === 0 ? (
+          {history.loading || history.items.length > 0 || (hasSession && history.error) ? null : recentAnalyses.length === 0 ? (
             <div className="py-8 text-center text-zinc-500 text-xs">
               Henüz bu oturumda tamamlanmış analiziniz bulunmuyor. Yukarıdaki alandan ilk ilanınızı analiz edebilirsiniz.
             </div>
