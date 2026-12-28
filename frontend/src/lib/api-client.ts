@@ -1,3 +1,4 @@
+import { AuthService } from "@/services/auth.service";
 import { CONFIG } from "./config";
 
 export async function apiClient<T>(endpoint: string, options: RequestInit): Promise<T> {
@@ -13,8 +14,14 @@ export async function apiClient<T>(endpoint: string, options: RequestInit): Prom
         : AbortSignal.timeout(15000),
     });
 
-    if (response.status === 401 || response.status === 403) {
-      throw new Error("Bu işlem için oturumunuzun yetkisi yok.");
+    if (response.status === 401) {
+      // Süresi dolmuş veya iptal edilmiş oturumu kapat; bu arada yeni giriş yapıldıysa dokunma.
+      const token = AuthService.getCurrentUser()?.token;
+      if (token && headers.get("Authorization") === `Bearer ${token}`) AuthService.logout();
+      throw new Error("Oturumunuz geçersiz veya süresi dolmuş. Lütfen yeniden giriş yapın.");
+    }
+    if (response.status === 403) {
+      throw new Error("Bu işlem için yetkiniz yok.");
     }
     if (!response.ok) {
       const error: { detail?: unknown } | null = await response.json().catch(() => null);
