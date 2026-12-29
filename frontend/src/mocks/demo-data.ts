@@ -41,12 +41,13 @@ export interface AnalysisResultData {
   risk_label_tr: "Düşük Risk" | "Orta Risk" | "Yüksek Risk";
   warnings: AnalysisWarning[];
   company_verification?: CompanyVerificationData;
-  rule_score: number;
-  ml_score: number;
+  rule_score?: number;
+  ml_score?: number;
   bert_score?: number;
-  model_version: string;
+  model_version?: string;
   analyzed_at: string;
   posting_text: string;
+  from_image?: boolean;
   is_mock?: boolean;
 }
 

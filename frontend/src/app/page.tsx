@@ -7,12 +7,8 @@ import {
   Sparkles,
   ArrowRight,
   ShieldAlert,
-  Search,
-  CheckCircle2,
   AlertTriangle,
   Bot,
-  Zap,
-  Lock,
   Layers,
   ChevronRight,
   Info,
@@ -115,7 +111,7 @@ export default function LandingPage() {
 
                 <div className="py-4 space-y-3">
                   <p className="text-xs text-zinc-300 font-mono line-clamp-2">
-                    "Evden çalışarak haftalık 20.000 TL net kazanç! Başvurular yalnızca WhatsApp üzerinden kabul edilir. Sistem açılış bedeli olarak 650 TL IBAN hesabına..."
+                    “Evden çalışarak haftalık 20.000 TL net kazanç! Başvurular yalnızca WhatsApp üzerinden kabul edilir. Sistem açılış bedeli olarak 650 TL IBAN hesabına…”
                   </p>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs pt-2">
@@ -251,7 +247,7 @@ export default function LandingPage() {
             </div>
             <p className="text-xs text-zinc-300 leading-relaxed">
               İlanKontrol platformu, iş ilanlarındaki risk göstergelerini değerlendiren bir karar destek aracıdır.
-              <strong> Sistemimiz hiçbir şirketi veya ilanı tek başına "kesin olarak sahte veya dolandırıcı" olarak etiketlemez.</strong>
+              <strong> Sistemimiz hiçbir şirketi veya ilanı tek başına “kesin olarak sahte veya dolandırıcı” olarak etiketlemez.</strong>
               Tüm sonuçlar bir olasılık ve risk değerlendirmesi olup, nihai kararı vermeden önce kurumsal şirketin resmi kanallarını teyit etmeniz önerilir.
             </p>
           </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { riskLevel } from "@/services/history.service";
@@ -40,7 +41,8 @@ export default function HistoryPage() {
               {item.job_title || item.company_name || "İlan analizi"} · {riskLevel(item.final_score)} risk ({item.final_score}/100) · {item.created_at}
               {item.is_mock && " · Demo"}
             </summary>
-            <p className="mt-3 whitespace-pre-wrap">{item.text}</p>
+            <p className="mt-3 whitespace-pre-wrap break-words">{item.text}</p>
+            <Link className="mt-3 inline-block text-emerald-400" href={`/analiz?id=${encodeURIComponent(item.id)}`}>Analiz detayları</Link>
           </details>
         ))}
       </div>
