@@ -1,11 +1,15 @@
 """Optional trained classifiers. Unavailable models never invent scores."""
 import json
+import logging
 import math
 import os
 from pathlib import Path
 
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
+
+
+logger = logging.getLogger(__name__)
 
 
 class EMSCADMachineLearningModel:
@@ -16,7 +20,11 @@ class EMSCADMachineLearningModel:
         path = os.getenv("JOB_GUARD_EMSCAD_MODEL")
         if not path:
             return
-        artifact = json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            artifact = json.loads(Path(path).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            logger.warning("Configured EMSCAD artifact is missing; ML scoring is unavailable.")
+            return
         if artifact["schema"] != 1:
             raise ValueError("Unknown EMSCAD artifact schema")
         vocabulary, idf, weights = (artifact[key] for key in ("vocabulary", "idf", "weights"))
@@ -44,6 +52,13 @@ class TransformerLayer:
         self.model = None
         path = os.getenv("JOB_GUARD_BERT_CHECKPOINT")
         if not path:
+            return
+        checkpoint = Path(path)
+        if not checkpoint.is_dir() or not any(
+            (checkpoint / name).is_file()
+            for name in ("model.safetensors", "model.safetensors.index.json")
+        ):
+            logger.warning("Configured BERT weights are missing; transformer scoring is unavailable.")
             return
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
         import torch

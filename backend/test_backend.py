@@ -1,4 +1,5 @@
 from io import BytesIO
+from pathlib import Path
 from PIL import Image
 import os
 import tempfile
@@ -81,6 +82,19 @@ class BackendTests(unittest.TestCase):
         self.assertGreaterEqual(rule_result["rule_score"], 40)
         self.assertEqual(result["risk_label"], "High")
         self.assertGreaterEqual(result["final_score"], 70)
+
+    def test_configured_missing_models_are_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = str(Path(directory) / "missing")
+            with patch.dict(os.environ, {
+                "JOB_GUARD_EMSCAD_MODEL": missing,
+                "JOB_GUARD_BERT_CHECKPOINT": missing,
+            }), self.assertLogs("backend.detection.ml_model", level="WARNING") as logs:
+                self.assertFalse(EMSCADMachineLearningModel().predict("Test listing")["available"])
+                self.assertFalse(TransformerLayer().predict_safe("Test listing")["available"])
+            self.assertEqual(len(logs.output), 2)
+            with patch.dict(os.environ, {"JOB_GUARD_BERT_CHECKPOINT": directory}):
+                self.assertFalse(TransformerLayer().predict_safe("Test listing")["available"])
 
     def test_password_hash_verification(self):
         password_hash = hash_password("test-password")
