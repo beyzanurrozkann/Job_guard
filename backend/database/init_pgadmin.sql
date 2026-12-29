@@ -88,6 +88,19 @@ CREATE TABLE IF NOT EXISTS daily_stats (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 8. email_challenges (E-posta Doğrulama ve Şifre Sıfırlama Kodları) Tablosu
+-- Her kullanıcı için amaç başına (kayıt doğrulama / şifre sıfırlama) tek aktif kod tutulur.
+-- Kodun kendisi değil, özeti (hash) saklanır. Zamanlar Unix saniyesi olarak tutulur.
+CREATE TABLE IF NOT EXISTS email_challenges (
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose VARCHAR(16) NOT NULL,
+    code_hash VARCHAR(64) NOT NULL,
+    issued_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL,
+    PRIMARY KEY (user_id, purpose)
+);
+
 -- İndeksler (Sorgu Hızlandırma)
 CREATE INDEX IF NOT EXISTS idx_analyses_user ON analyses(user_id);
 CREATE INDEX IF NOT EXISTS idx_analyses_date ON analyses(created_at DESC);
@@ -95,7 +108,7 @@ CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status);
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 
 -- ========================================================
--- 8. Başlangıç Kullanıcı Hesapları (Seed Data)
+-- 9. Başlangıç Kullanıcı Hesapları (Seed Data)
 -- Parolalar backend ile aynı yöntemle (PBKDF2-SHA256, 310000 tur, rastgele salt) özetlenmiştir.
 -- ========================================================
 
