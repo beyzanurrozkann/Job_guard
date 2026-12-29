@@ -1,3 +1,5 @@
+from io import BytesIO
+from PIL import Image
 import os
 import tempfile
 import unittest
@@ -6,11 +8,18 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 
 
+def png_fixture():
+    buffer = BytesIO()
+    Image.new("RGB", (2, 2), "white").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 _test_database_directory = tempfile.TemporaryDirectory(prefix="job-guard-test-")
 os.environ["DATABASE_URL"] = (
     f"sqlite:///{_test_database_directory.name}/backend-test.sqlite3"
 )
 os.environ.pop("GEMINI_API_KEY", None)
+os.environ["JOB_GUARD_TOKEN_SECRET"] = "unit-test-only-token-signing-secret-32-bytes"
 
 from backend.database import (
     Analysis,
@@ -39,7 +48,6 @@ class BackendTests(unittest.TestCase):
         cls.client.__exit__(None, None, None)
         Base.metadata.drop_all(bind=engine)
         engine.dispose()
-        _test_database_directory.cleanup()
 
     def test_imports_healthcheck_and_database_connection(self):
         response = self.client.get("/api/v1/health")
@@ -126,7 +134,7 @@ class BackendTests(unittest.TestCase):
     def test_image_upload_without_ocr_provider_does_not_fake_analysis(self):
         response = self.client.post(
             "/api/v1/analyze-image",
-            files={"file": ("posting.png", b"image-bytes", "image/png")},
+            files={"file": ("posting.png", png_fixture(), "image/png")},
         )
         self.assertEqual(response.status_code, 503)
         self.assertIn("OCR", response.json()["detail"])
@@ -166,7 +174,7 @@ class BackendTests(unittest.TestCase):
         ):
             response = self.client.post(
                 "/api/v1/analyze-image",
-                files={"file": ("posting.png", b"image-bytes", "image/png")},
+                files={"file": ("posting.png", png_fixture(), "image/png")},
             )
 
         self.assertEqual(response.status_code, 200, response.text)

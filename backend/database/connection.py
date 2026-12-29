@@ -28,7 +28,7 @@ def _database_url() -> str:
 
 
 DATABASE_URL = _database_url()
-engine_options = {"pool_pre_ping": True}
+engine_options = {"pool_pre_ping": True, "hide_parameters": True}
 if DATABASE_URL.startswith("sqlite:"):
     engine_options["connect_args"] = {"check_same_thread": False}
 

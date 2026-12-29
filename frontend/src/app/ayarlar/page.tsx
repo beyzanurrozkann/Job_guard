@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useMemo, useState, useSyncExternalStore } from "react";
+import React, { useMemo, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import {
   User,
   Lock,
-  CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
 import { AuthService, UserProfile } from "@/services/auth.service";
@@ -27,26 +27,6 @@ export default function AyarlarPage() {
     () => (storedAuth ? AuthService.getCurrentUser() : null),
     [storedAuth]
   );
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [passwordSuccess, setPasswordSuccess] = useState(false);
-
-  const handlePasswordChange = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordSuccess(true);
-    setCurrentPassword("");
-    setNewPassword("");
-    setTimeout(() => setPasswordSuccess(false), 3000);
-  };
-
-  const handleDeleteAccount = () => {
-    if (confirm("Hesabınızı ve tüm kişisel verilerinizi kalıcı olarak silmek istediğinizden emin misiniz? (NFR-07)")) {
-      localStorage.removeItem("ilankontrol_auth");
-      localStorage.removeItem("ilankontrol_history");
-      alert("Hesabınız ve tüm verileriniz başarıyla silindi.");
-      router.push("/");
-    }
-  };
 
   const handleLogout = () => {
     AuthService.logout();
@@ -74,7 +54,7 @@ export default function AyarlarPage() {
             </div>
             <div>
               <span className="text-zinc-500 block">E-posta Adresi</span>
-              <span className="text-white font-semibold mt-0.5 block">{user?.email || "ziyaretci@ilankontrol.com"}</span>
+              <span className="text-white font-semibold mt-0.5 block">{user?.email || "—"}</span>
             </div>
             <div>
               <span className="text-zinc-500 block">Mevcut Rol</span>
@@ -90,41 +70,15 @@ export default function AyarlarPage() {
             Şifre Değiştir
           </h3>
 
-          {passwordSuccess && (
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Şifreniz başarıyla güncellendi.</span>
-            </div>
-          )}
-
-          <form onSubmit={handlePasswordChange} className="space-y-3 text-xs">
-            <div>
-              <label className="block text-zinc-400 mb-1">Mevcut Şifre</label>
-              <input
-                type="password"
-                required
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-white outline-none focus:border-emerald-500/50"
-              />
-            </div>
-            <div>
-              <label className="block text-zinc-400 mb-1">Yeni Şifre</label>
-              <input
-                type="password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-white outline-none focus:border-emerald-500/50"
-              />
-            </div>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-white font-bold hover:bg-zinc-800 transition-colors"
-            >
-              Şifreyi Güncelle
-            </button>
-          </form>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            Şifrenizi, hesabınızın e-posta adresine gönderilen kodla değiştirebilirsiniz. Değişiklikten sonra tüm oturumlarınız kapanır ve yeniden giriş yaparsınız.
+          </p>
+          <Link
+            href="/sifremi-unuttum"
+            className="inline-block px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-xs font-bold hover:bg-zinc-800 transition-colors"
+          >
+            E-posta Koduyla Değiştir
+          </Link>
         </div>
 
         {/* Gizlilik ve Hesap Silme (NFR-07) */}
@@ -134,21 +88,31 @@ export default function AyarlarPage() {
             Hesap ve Veri Güvenliği (NFR-07)
           </h3>
           <p className="text-xs text-zinc-400 leading-relaxed">
-            Kullanıcı gizliliği gereği, dilediğiniz zaman hesabınızı ve platformdaki tüm analiz geçmişinizi kalıcı olarak silebilirsiniz.
+            Hesap silme henüz sunucu tarafında desteklenmiyor. Bu ekrandan hesabınız veya verileriniz silinmez.
           </p>
           <div className="flex items-center gap-3 pt-2">
             <button
-              onClick={handleDeleteAccount}
-              className="px-4 py-2 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 font-bold hover:bg-red-900/40 text-xs transition-colors cursor-pointer"
+              type="button"
+              disabled
+              className="px-4 py-2 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 font-bold text-xs opacity-50 cursor-not-allowed"
             >
               Hesabımı ve Tüm Verilerimi Sil
             </button>
-            <button
-              onClick={handleLogout}
-              className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white text-xs transition-colors cursor-pointer"
-            >
-              Oturumu Kapat
-            </button>
+            {user ? (
+              <button
+                onClick={handleLogout}
+                className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white text-xs transition-colors cursor-pointer"
+              >
+                Oturumu Kapat
+              </button>
+            ) : (
+              <Link
+                href="/giris"
+                className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white text-xs transition-colors"
+              >
+                Giriş Yap
+              </Link>
+            )}
           </div>
         </div>
 

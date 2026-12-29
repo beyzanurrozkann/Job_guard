@@ -1,15 +1,18 @@
+import asyncio
 import os
+import secrets
 import uuid
 import datetime
-import random
-import smtplib
 import httpx
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+from io import BytesIO
+from PIL import Image
 from typing import List, Dict, Any, Optional
-from fastapi import FastAPI, HTTPException, status, UploadFile, File, Form, Depends
+from fastapi import FastAPI, HTTPException, status, UploadFile, File, Form, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
+
+from backend.email_auth import consume_challenge, issue_challenge
+from backend.auth import authenticated_user, check_claimed_user, issue_token, optional_user, require_roles
 
 from backend.schemas import (
     JobPostingRequest,
@@ -25,6 +28,7 @@ from backend.schemas import (
     SendCodeRequest,
     SendCodeResponse,
     VerifyCodeRequest,
+    ResetPasswordRequest,
     UserResponse,
     AuthResponse
 )
@@ -42,8 +46,6 @@ from backend.database import (
     Analysis as DBAnalysis,
     Report as DBReport,
     Feedback as DBFeedback,
-    ModelVersion as DBModelVersion,
-    DailyStat as DBDailyStat
 )
 from backend.database.connection import get_db_info
 
@@ -71,7 +73,7 @@ company_agent = CompanyVerificationAgent(timeout=3.5)
 @app.on_event("startup")
 async def startup_event():
     """Uygulama açılırken veritabanı tablolarını ve seed verilerini kontrol eder."""
-    seed_database()
+    seed_database(include_demo=os.getenv("JOB_GUARD_SEED_DEMO") == "true")
 
 @app.get("/api/v1/health")
 async def health_check():
@@ -92,70 +94,19 @@ async def health_check():
 # 🔐 KİMLİK DOĞRULAMA (AUTH) & E-POSTA
 # ==========================================
 
-def send_email_code(to_email: str, code: str, full_name: Optional[str] = None) -> bool:
-    """E-posta ile 6 haneli doğrulama kodu gönderir. SMTP ayarları yoksa konsola yazar."""
-    smtp_host = os.getenv("SMTP_HOST")
-    smtp_port = int(os.getenv("SMTP_PORT", "587"))
-    smtp_user = os.getenv("SMTP_USER")
-    smtp_pass = os.getenv("SMTP_PASS")
-    sender_email = os.getenv("SMTP_FROM", smtp_user or "noreply@ilankontrol.com")
-
-    if not smtp_host or not smtp_user:
-        print(f"\n=======================================================")
-        print(f"📩 [E-POSTA DOĞRULAMA KODU]")
-        print(f"   Alıcı: {to_email}")
-        print(f"   İsim : {full_name or 'Yeni Kullanıcı'}")
-        print(f"   KOD  : {code}")
-        print(f"=======================================================\n")
-        return False
-
-    try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"İlanKontrol - E-Posta Doğrulama Kodunuz: {code}"
-        msg["From"] = f"İlanKontrol <{sender_email}>"
-        msg["To"] = to_email
-
-        html = f"""
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
-            <div style="text-align: center; margin-bottom: 20px;">
-                <h2 style="color: #4f46e5; margin: 0;">İlanKontrol</h2>
-                <p style="color: #64748b; font-size: 14px; margin-top: 4px;">Güvenli İş İlanı Analiz Platformu</p>
-            </div>
-            <p style="color: #1e293b; font-size: 16px;">Merhaba <strong>{full_name or 'Değerli Kullanıcımız'}</strong>,</p>
-            <p style="color: #475569; font-size: 15px; line-height: 1.5;">İlanKontrol hesabınızı oluşturmak ve e-posta adresinizi doğrulamak için aşağıdaki tek kullanımlık 6 haneli kodu kullanın:</p>
-            <div style="font-size: 34px; font-weight: bold; letter-spacing: 8px; color: #4338ca; background: #eef2ff; padding: 18px; text-align: center; border-radius: 8px; margin: 24px 0; border: 1px dashed #6366f1;">
-                {code}
-            </div>
-            <p style="color: #64748b; font-size: 13px;">Bu kodu güvenliğiniz için kimseyle paylaşmayın. Kod 10 dakika boyunca geçerlidir.</p>
-            <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-            <p style="color: #94a3b8; font-size: 12px; text-align: center;">Eğer bu kaydı siz başlatmadıysanız bu e-postayı dikkate almayınız.</p>
-        </div>
-        """
-        msg.attach(MIMEText(html, "html"))
-
-        with smtplib.SMTP(smtp_host, smtp_port, timeout=5) as server:
-            server.starttls()
-            server.login(smtp_user, smtp_pass)
-            server.send_message(msg)
-        return True
-    except Exception as e:
-        print(f"[E-POSTA HATA] Mail gönderilemedi ({to_email}): {e}")
-        return False
-
 @app.post("/api/v1/auth/login", response_model=AuthResponse)
 async def login(payload: LoginRequest, db: Session = Depends(get_db)):
     """Veritabanı üzerinden kullanıcı girişi ve rol tabanlı token üretimi."""
     email = payload.email.strip().lower()
     user = db.query(DBUser).filter(DBUser.email == email, DBUser.is_active == True).first()
 
-    if not user or not verify_password(payload.password, user.password_hash):
+    if not user or not user.is_verified or user.deleted_at is not None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Geçersiz e-posta adresi veya şifre."
         )
 
-    # JWT / Bearer token simülasyonu
-    token = f"jwt_{user.role}_{user.id}_{int(datetime.datetime.utcnow().timestamp())}"
+    token = issue_token(user)
 
     return AuthResponse(
         access_token=token,
@@ -171,140 +122,99 @@ async def login(payload: LoginRequest, db: Session = Depends(get_db)):
         )
     )
 
-@app.post("/api/v1/auth/send-code", response_model=SendCodeResponse)
-async def send_verification_code(payload: SendCodeRequest, db: Session = Depends(get_db)):
-    """Kayıt için e-posta doğrulama kodu üretir ve e-postaya gönderir."""
-    email = payload.email.strip().lower()
-    if not email or "@" not in email:
-        raise HTTPException(status_code=400, detail="Geçerli bir e-posta adresi giriniz.")
+def normalized_email(email: str) -> str:
+    email = email.strip().lower()
+    if len(email) > 255 or email.count("@") != 1 or any(c.isspace() for c in email) or not all(email.split("@")):
+        raise HTTPException(400, "Geçerli bir e-posta adresi giriniz.")
+    return email
 
-    user = db.query(DBUser).filter(DBUser.email == email).first()
-    if user and user.is_verified:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Bu e-posta adresiyle zaten kayıtlı ve doğrulanmış bir hesap bulunmaktadır. Lütfen giriş yapın."
-        )
 
-    code = f"{random.randint(100000, 999999)}"
+@app.post("/api/v1/auth/send-code", response_model=SendCodeResponse, response_model_exclude_none=True)
+def send_verification_code(payload: SendCodeRequest, db: Session = Depends(get_db)):
+    email = normalized_email(payload.email)
+    user = db.query(DBUser).filter_by(email=email).first()
+    if user and (user.is_verified or not user.is_active or user.deleted_at is not None or user.role != "user"):
+        raise HTTPException(400, "Bu hesap için kayıt doğrulaması başlatılamaz.")
+    if user is None:
+        user = DBUser(id=str(uuid.uuid4()), email=email, full_name=payload.full_name,
+                      password_hash=hash_password(secrets.token_urlsafe(32)),
+                      role="user", is_active=True, is_verified=False)
+        db.add(user)
+        db.flush()
+    issue_challenge(db, user, "verify")
+    return SendCodeResponse(status="success", message="Doğrulama kodu e-posta adresinize gönderildi.")
 
-    if user:
-        user.verification_code = code
-        if payload.full_name:
-            user.full_name = payload.full_name.strip()
-        if payload.password:
-            user.password_hash = hash_password(payload.password)
-    else:
-        new_user = DBUser(
-            email=email,
-            full_name=payload.full_name.strip() if payload.full_name else None,
-            password_hash=hash_password(payload.password) if payload.password else hash_password("GeciciSifre123!"),
-            role="user",
-            is_active=True,
-            is_verified=False,
-            verification_code=code
-        )
-        db.add(new_user)
-
-    db.commit()
-
-    # E-posta gönderimi dene
-    send_email_code(email, code, payload.full_name)
-
-    return SendCodeResponse(
-        status="success",
-        message="6 haneli doğrulama kodu e-posta adresinize gönderildi.",
-        dev_code=code
-    )
 
 @app.post("/api/v1/auth/verify-code", response_model=AuthResponse)
-async def verify_code(payload: VerifyCodeRequest, db: Session = Depends(get_db)):
-    """E-postaya gelen doğrulama kodunu onaylar ve hesabı aktif eder."""
-    email = payload.email.strip().lower()
-    user = db.query(DBUser).filter(DBUser.email == email).first()
-
+def verify_code(payload: VerifyCodeRequest, db: Session = Depends(get_db)):
+    user = db.query(DBUser).filter_by(email=normalized_email(payload.email), is_active=True, is_verified=False,
+                                     deleted_at=None, role="user").first()
     if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Kullanıcı bulunamadı. Lütfen önce bilgilerinizi giriniz."
-        )
-
-    if not user.verification_code or user.verification_code.strip() != payload.code.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Girdiğiniz doğrulama kodu hatalı veya süresi dolmuş. Lütfen kontrol edip tekrar deneyin."
-        )
-
+        raise HTTPException(400, "Doğrulama kodu geçersiz veya süresi dolmuş.")
+    consume_challenge(db, user, "verify", payload.code)
+    user.password_hash = hash_password(payload.password)
     user.is_verified = True
     user.verification_code = None
+    token = issue_token(user)
     db.commit()
-    db.refresh(user)
+    return AuthResponse(access_token=token, token_type="bearer", user=UserResponse(
+        id=user.id, full_name=user.full_name, email=user.email, role=user.role,
+        is_active=user.is_active, is_verified=True, created_at=user.created_at.isoformat(),
+    ))
 
-    token = f"jwt_{user.role}_{user.id}_{int(datetime.datetime.utcnow().timestamp())}"
 
-    return AuthResponse(
-        access_token=token,
-        token_type="bearer",
-        user=UserResponse(
-            id=user.id,
-            full_name=user.full_name,
-            email=user.email,
-            role=user.role,
-            is_active=user.is_active,
-            is_verified=user.is_verified,
-            created_at=user.created_at.isoformat()
-        )
-    )
+@app.post("/api/v1/auth/reset/request", status_code=202)
+def request_password_reset(payload: SendCodeRequest, db: Session = Depends(get_db)):
+    user = db.query(DBUser).filter_by(email=normalized_email(payload.email), is_active=True,
+                                     is_verified=True, deleted_at=None).first()
+    if user:
+        try:
+            issue_challenge(db, user, "reset")
+        except HTTPException as exc:
+            if exc.status_code != 429:
+                raise
+    return {"status": "accepted"}
+
+
+@app.post("/api/v1/auth/reset/confirm")
+def confirm_password_reset(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(DBUser).filter_by(email=normalized_email(payload.email), is_active=True,
+                                     is_verified=True, deleted_at=None).first()
+    if not user:
+        raise HTTPException(400, "Doğrulama kodu geçersiz veya süresi dolmuş.")
+    consume_challenge(db, user, "reset", payload.code)
+    user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"status": "success"}
+
 
 @app.post("/api/v1/auth/register", response_model=AuthResponse)
 async def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     """Yeni kullanıcı kaydı oluşturur ve veritabanına kaydeder."""
-    email = payload.email.strip().lower()
+    email = normalized_email(payload.email)
+    if len(payload.password) < 8:
+        raise HTTPException(400, "En az sekiz karakterli bir parola gerekli.")
     existing = db.query(DBUser).filter(DBUser.email == email).first()
-    if existing and existing.is_verified:
+    if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Bu e-posta adresiyle kayıtlı bir hesap zaten mevcut."
         )
 
-    if existing:
-        existing.full_name = payload.full_name or existing.full_name
-        existing.password_hash = hash_password(payload.password)
-        existing.is_verified = True
-        existing.verification_code = None
-        db.commit()
-        db.refresh(existing)
-        new_user = existing
-    else:
-        new_user = DBUser(
-            email=email,
-            full_name=payload.full_name,
-            password_hash=hash_password(payload.password),
-            role=payload.role or "user",
-            is_active=True,
-            is_verified=True
-        )
-        db.add(new_user)
-        db.commit()
-        db.refresh(new_user)
-
-    token = f"jwt_{new_user.role}_{new_user.id}_{int(datetime.datetime.utcnow().timestamp())}"
-
-    return AuthResponse(
-        access_token=token,
-        token_type="bearer",
-        user=UserResponse(
-            id=new_user.id,
-            full_name=new_user.full_name,
-            email=new_user.email,
-            role=new_user.role,
-            is_active=new_user.is_active,
-            is_verified=new_user.is_verified,
-            created_at=new_user.created_at.isoformat()
-        )
+    new_user = DBUser(
+        id=str(uuid.uuid4()), email=email, full_name=payload.full_name, password_hash=hash_password(payload.password),
+        role="user", is_active=True, is_verified=False,
     )
+    db.add(new_user)
+    db.commit()
+    return AuthResponse(access_token="", token_type="bearer", user=UserResponse(
+        id=new_user.id, full_name=new_user.full_name, email=new_user.email,
+        role=new_user.role, is_active=new_user.is_active, is_verified=False,
+        created_at=new_user.created_at.isoformat(),
+    ))
 
 @app.get("/api/v1/auth/users", response_model=List[UserResponse])
-async def list_users(db: Session = Depends(get_db)):
+async def list_users(db: Session = Depends(get_db), _: DBUser = Depends(require_roles("admin"))):
     """Sistemdeki kayıtlı kullanıcıları listeler (Admin / Yönetim paneli için)."""
     users = db.query(DBUser).filter(DBUser.deleted_at == None).all()
     return [
@@ -336,30 +246,16 @@ async def _process_analysis_pipeline(text: str) -> Dict[str, Any]:
     company_res = await company_agent.verify_company_online(text)
     combined = combine_all_scores(rule_res, ml_res, bert_res, company_res)
 
-    similar_reports = []
-    if combined["final_score"] >= 40:
-        similar_reports = [
-            SimilarReport(
-                title="Evden Veri Girişi / WhatsApp Yönlendirmeli Kayıt Ücreti İlanı",
-                similarity=0.91,
-                confirmed_fraud=True
-            ),
-            SimilarReport(
-                title="Şirket Adı Taklit Edilerek Açılan Ön Depozitolu Görev İlanı",
-                similarity=0.84,
-                confirmed_fraud=True
-            )
-        ]
-
     return {
         "combined": combined,
         "company_res": company_res,
-        "similar_reports": similar_reports
+        "similar_reports": []
     }
 
 @app.post("/api/v1/analyze", response_model=AnalysisResponse)
-async def analyze_job_posting(payload: JobPostingRequest, db: Session = Depends(get_db)):
+async def analyze_job_posting(payload: JobPostingRequest, db: Session = Depends(get_db), user: Optional[DBUser] = Depends(optional_user)):
     """Metin tabanlı iş ilanı analizi ve veritabanı kaydı."""
+    check_claimed_user(payload.user_id, user)
     text = payload.text.strip()
     if not text:
         raise HTTPException(
@@ -374,7 +270,7 @@ async def analyze_job_posting(payload: JobPostingRequest, db: Session = Depends(
 
     db_analysis = DBAnalysis(
         id=analysis_id,
-        user_id=payload.user_id,
+        user_id=user.id if user else None,
         job_title=f"{company_res['company_name']} İlanı" if company_res.get('company_name') else "İncelenen İlan",
         company_name=company_res.get("company_name"),
         source_url=company_res.get("target_site"),
@@ -422,6 +318,31 @@ async def analyze_job_posting(payload: JobPostingRequest, db: Session = Depends(
     )
 
 async def _extract_text_from_image(image_bytes: bytes, mime_type: str) -> str:
+    provider = os.getenv("JOB_GUARD_OCR_PROVIDER", "gemini")
+    if provider == "tesseract":
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "tesseract", "stdin", "stdout", "-l", os.getenv("TESSERACT_LANGUAGE", "eng"),
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+        except OSError as exc:
+            raise HTTPException(503, "Yerel OCR motoru bulunamadı.") from exc
+        try:
+            output, _ = await asyncio.wait_for(process.communicate(image_bytes), timeout=15)
+        except (TimeoutError, asyncio.CancelledError):
+            if process.returncode is None:
+                process.kill()
+            await process.wait()
+            if asyncio.current_task().cancelling():
+                raise
+            raise HTTPException(504, "Yerel OCR zaman aşımına uğradı.")
+        text = output.decode("utf-8", errors="replace").strip()
+        if process.returncode != 0 or not text:
+            raise HTTPException(502, "Yerel OCR geçerli metin döndürmedi.")
+        return text
+    if provider != "gemini":
+        raise HTTPException(503, "OCR sağlayıcı ayarı geçersiz.")
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not gemini_key:
         raise HTTPException(
@@ -457,7 +378,8 @@ async def _extract_text_from_image(image_bytes: bytes, mime_type: str) -> str:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(
                 "https://generativelanguage.googleapis.com/v1beta/models/"
-                f"gemini-1.5-flash:generateContent?key={gemini_key}",
+                f"{os.getenv('GEMINI_MODEL', 'gemini-2.5-flash')}:generateContent",
+                headers={"x-goog-api-key": gemini_key},
                 json=payload
             )
             response.raise_for_status()
@@ -478,20 +400,21 @@ async def _extract_text_from_image(image_bytes: bytes, mime_type: str) -> str:
 
 
 @app.post("/api/v1/analyze-image")
-async def analyze_job_posting_image(file: UploadFile = File(...), db: Session = Depends(get_db)):
+async def analyze_job_posting_image(file: UploadFile = File(...), db: Session = Depends(get_db), user: Optional[DBUser] = Depends(optional_user)):
     """Ekran görüntüsü yükleme ve OCR analizi endpoint'i."""
-    if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Yalnızca görsel dosyaları (PNG, JPG, JPEG, WEBP) kabul edilir."
-        )
-
-    image_bytes = await file.read()
-    if not image_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Görsel dosyası boş olamaz."
-        )
+    image_bytes = await file.read(5 * 1024 * 1024 + 1)
+    await file.close()
+    if len(image_bytes) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Görsel boyutu 5 MB sınırını aşıyor.")
+    accepted_formats = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
+    expected_format = accepted_formats.get(file.content_type or "")
+    try:
+        with Image.open(BytesIO(image_bytes)) as image:
+            if image.format != expected_format or image.width * image.height > 16_000_000:
+                raise ValueError("unsupported image")
+            image.verify()
+    except (ValueError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise HTTPException(400, "Geçerli bir PNG, JPEG veya WebP görseli gönderin.") from exc
     extracted_text = await _extract_text_from_image(image_bytes, file.content_type)
 
     analysis_id = str(uuid.uuid4())
@@ -501,6 +424,7 @@ async def analyze_job_posting_image(file: UploadFile = File(...), db: Session = 
 
     db_analysis = DBAnalysis(
         id=analysis_id,
+        user_id=user.id if user else None,
         job_title="Ekran Görüntüsü Analizi (OCR)",
         company_name=company_res.get("company_name"),
         source_url=company_res.get("target_site"),
@@ -542,17 +466,20 @@ async def analyze_job_posting_image(file: UploadFile = File(...), db: Session = 
 # ==========================================
 
 @app.post("/api/v1/report")
-async def report_posting(payload: ReportRequest, db: Session = Depends(get_db)):
+async def report_posting(payload: ReportRequest, db: Session = Depends(get_db), user: DBUser = Depends(authenticated_user)):
     """Şüpheli ilanı veritabanındaki moderatör kuyruğuna ekler."""
+    check_claimed_user(payload.user_id, user)
+    if payload.analysis_id:
+        owned_analysis(db, user, payload.analysis_id)
     report_id = str(uuid.uuid4())
     db_report = DBReport(
         id=report_id,
         analysis_id=payload.analysis_id,
-        user_id=payload.user_id,
+        user_id=user.id,
         snippet=payload.posting_snippet[:200],
         reason=payload.reason,
         status="Pending",
-        reported_by_email=payload.user_id or "Kullanıcı"
+        reported_by_email=user.email
     )
     db.add(db_report)
     db.commit()
@@ -565,7 +492,7 @@ async def report_posting(payload: ReportRequest, db: Session = Depends(get_db)):
     }
 
 @app.get("/api/v1/reports")
-async def get_reports(status_filter: Optional[str] = None, db: Session = Depends(get_db)):
+async def get_reports(status_filter: Optional[str] = None, db: Session = Depends(get_db), _: DBUser = Depends(require_roles("admin", "moderator"))):
     """Moderatör kuyruğundaki tüm raporları veritabanından döndürür."""
     query = db.query(DBReport)
     if status_filter:
@@ -591,7 +518,7 @@ async def get_reports(status_filter: Optional[str] = None, db: Session = Depends
     }
 
 @app.patch("/api/v1/reports/{report_id}")
-async def update_report_status(report_id: str, payload: Dict[str, str], db: Session = Depends(get_db)):
+async def update_report_status(report_id: str, payload: Dict[str, str], db: Session = Depends(get_db), _: DBUser = Depends(require_roles("admin", "moderator"))):
     """Moderatörün rapor durumunu (Approved / Rejected) güncellemesini sağlar."""
     new_status = payload.get("status")
     if new_status not in ["Approved", "Rejected", "Pending"]:
@@ -619,12 +546,14 @@ async def update_report_status(report_id: str, payload: Dict[str, str], db: Sess
 # ==========================================
 
 @app.post("/api/v1/feedback")
-async def submit_feedback(payload: FeedbackRequest, db: Session = Depends(get_db)):
+async def submit_feedback(payload: FeedbackRequest, db: Session = Depends(get_db), user: DBUser = Depends(authenticated_user)):
     """Analiz sonucuna ilişkin kullanıcı geri bildirimini veritabanına kaydeder."""
+    check_claimed_user(payload.user_id, user)
+    owned_analysis(db, user, payload.analysis_id)
     feedback_id = str(uuid.uuid4())
     db_feedback = DBFeedback(
         id=feedback_id,
-        user_id=payload.user_id,
+        user_id=user.id,
         analysis_id=payload.analysis_id,
         is_correct=payload.is_correct,
         user_label=payload.user_label,
@@ -639,34 +568,41 @@ async def submit_feedback(payload: FeedbackRequest, db: Session = Depends(get_db
 # 📊 GEÇMİŞ VE İSTATİSTİK ENDPOINT'LERİ
 # ==========================================
 
-@app.get("/api/v1/history")
-async def get_history(limit: int = 20, user_id: Optional[str] = None, db: Session = Depends(get_db)):
-    """Kullanıcının geçmiş analizlerini veritabanından getirir."""
-    query = db.query(DBAnalysis)
-    if user_id:
-        query = query.filter(DBAnalysis.user_id == user_id)
+def owned_analysis(db: Session, user: DBUser, analysis_id: str) -> DBAnalysis:
+    item = db.query(DBAnalysis).filter_by(id=analysis_id, user_id=user.id).first()
+    if item is None:
+        raise HTTPException(404, "Analiz bulunamadı.")
+    return item
 
-    items = query.order_by(DBAnalysis.created_at.desc()).limit(limit).all()
 
+def history_item(item: DBAnalysis) -> dict:
     return {
-        "total": len(items),
-        "items": [
-            {
-                "id": a.id,
-                "job_title": a.job_title,
-                "company_name": a.company_name,
-                "source_url": a.source_url,
-                "text": a.posting_text,
-                "final_score": a.final_score,
-                "risk_label": a.risk_label,
-                "created_at": a.created_at.strftime("%d.%m.%Y %H:%M")
-            }
-            for a in items
-        ]
+        "id": item.id, "job_title": item.job_title, "company_name": item.company_name,
+        "source_url": item.source_url, "text": item.posting_text,
+        "final_score": item.final_score, "risk_label": item.risk_label,
+        "created_at": item.created_at.strftime("%d.%m.%Y %H:%M"),
     }
 
+
+@app.get("/api/v1/history")
+async def get_history(limit: int = Query(20, ge=1, le=100), user_id: Optional[str] = None,
+                      db: Session = Depends(get_db), user: DBUser = Depends(authenticated_user)):
+    check_claimed_user(user_id, user)
+    items = (db.query(DBAnalysis).filter_by(user_id=user.id)
+             .order_by(DBAnalysis.created_at.desc(), DBAnalysis.id.desc()).limit(limit).all())
+    return {"total": len(items), "items": [history_item(item) for item in items]}
+
+
+@app.get("/api/v1/history/{analysis_id}")
+async def history_detail(analysis_id: str, db: Session = Depends(get_db),
+                         user: DBUser = Depends(authenticated_user)):
+    item = owned_analysis(db, user, analysis_id)
+    return {**history_item(item), "company_verification": item.company_verification,
+            "explanation": item.explanation}
+
+
 @app.get("/api/v1/stats")
-async def get_daily_statistics(db: Session = Depends(get_db)):
+async def get_daily_statistics(db: Session = Depends(get_db), _: DBUser = Depends(require_roles("admin", "moderator"))):
     """Admin paneli için veritabanı analiz ve rapor metrikleri."""
     total_analyses = db.query(DBAnalysis).count()
     high_count = db.query(DBAnalysis).filter(DBAnalysis.risk_label == "High").count()
@@ -674,19 +610,19 @@ async def get_daily_statistics(db: Session = Depends(get_db)):
     low_count = db.query(DBAnalysis).filter(DBAnalysis.risk_label == "Low").count()
     report_count = db.query(DBReport).count()
 
-    active_model = db.query(DBModelVersion).filter(DBModelVersion.is_active == True).first()
+    metrics = ml_model.metrics or {}
 
     return {
-        "total_analyses": total_analyses or 148,
-        "high_risk_detected": high_count or 42,
-        "medium_risk": med_count or 31,
-        "low_risk": low_count or 75,
-        "community_reports_count": report_count or 3,
-        "model_version": active_model.version_tag if active_model else "EMSCAD-LR-v1.0",
-        "model_recall": active_model.recall if active_model else 0.86,
-        "model_f1": active_model.f1_score if active_model else 0.74,
-        "model_pr_auc": active_model.pr_auc if active_model else 0.79,
-        "average_response_ms": 1150
+        "total_analyses": total_analyses,
+        "high_risk_detected": high_count,
+        "medium_risk": med_count,
+        "low_risk": low_count,
+        "community_reports_count": report_count,
+        "model_version": ml_model.version,
+        "model_recall": metrics.get("recall"),
+        "model_f1": metrics.get("f1"),
+        "model_pr_auc": metrics.get("pr_auc"),
+        "average_response_ms": None
     }
 
 if __name__ == "__main__":

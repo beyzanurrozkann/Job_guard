@@ -16,6 +16,7 @@ class ScoreBreakdown(BaseModel):
     ml_score: int
     bert_score: int
     company_penalty: int
+    ml_available: bool = False
     transformer_available: bool
 
 class CompanyVerification(BaseModel):
@@ -83,7 +84,13 @@ class SendCodeResponse(BaseModel):
 
 class VerifyCodeRequest(BaseModel):
     email: str
-    code: str
+    code: str = Field(pattern=r"^\d{6}$")
+    password: str = Field(min_length=8, max_length=256)
+
+class ResetPasswordRequest(BaseModel):
+    email: str
+    code: str = Field(pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=8, max_length=256)
 
 class RegisterRequest(BaseModel):
     email: str
