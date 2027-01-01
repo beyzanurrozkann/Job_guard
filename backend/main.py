@@ -33,7 +33,6 @@ from backend.schemas import (
     AuthResponse
 )
 from backend.detection.rule_engine import RuleEngine
-from backend.detection.ml_model import EMSCADMachineLearningModel, TransformerLayer
 from backend.detection.company_verifier import CompanyVerificationAgent
 from backend.detection.score_combiner import combine_all_scores
 
@@ -51,7 +50,7 @@ from backend.database.connection import get_db_info
 
 app = FastAPI(
     title="İlanKontrol — Fake Job Posting Detection API",
-    description="Çok katmanlı kural motoru, EMSCAD makine öğrenmesi, OCR ve veritabanı destekli sahte iş ilanı tespit platformu.",
+    description="Kural motoru, şirket kontrolü, OCR ve veritabanı destekli sahte iş ilanı tespit platformu.",
     version="1.0.0"
 )
 
@@ -66,8 +65,6 @@ app.add_middleware(
 
 # Servis Nesneleri
 rule_engine = RuleEngine()
-ml_model = EMSCADMachineLearningModel()
-transformer_layer = TransformerLayer()
 company_agent = CompanyVerificationAgent(timeout=3.5)
 
 @app.on_event("startup")
@@ -235,16 +232,10 @@ async def list_users(db: Session = Depends(get_db), _: DBUser = Depends(require_
 # ==========================================
 
 async def _process_analysis_pipeline(text: str) -> Dict[str, Any]:
-    """Çekirdek tespit işlem hattı (Kural + ML + BERT + Şirket Web Sitesi AI Ajanı)."""
+    """Çekirdek tespit işlem hattı (kural motoru + şirket kontrolü)."""
     rule_res = rule_engine.evaluate(text)
-    ml_res = ml_model.predict(text)
-    bert_res = transformer_layer.predict_safe(
-        text,
-        ml_score=ml_res["ml_score"],
-        rule_score=rule_res["rule_score"]
-    )
     company_res = await company_agent.verify_company_online(text)
-    combined = combine_all_scores(rule_res, ml_res, bert_res, company_res)
+    combined = combine_all_scores(rule_res, company_res)
 
     return {
         "combined": combined,
@@ -276,8 +267,6 @@ async def analyze_job_posting(payload: JobPostingRequest, db: Session = Depends(
         source_url=company_res.get("target_site"),
         posting_text=text,
         rule_score=combined["breakdown"]["rule_score"],
-        ml_score=combined["breakdown"]["ml_score"],
-        bert_score=combined["breakdown"].get("bert_score"),
         final_score=combined["final_score"],
         risk_label=combined["risk_label"],
         company_verification=company_res,
@@ -430,8 +419,6 @@ async def analyze_job_posting_image(file: UploadFile = File(...), db: Session = 
         source_url=company_res.get("target_site"),
         posting_text=extracted_text,
         rule_score=combined["breakdown"]["rule_score"],
-        ml_score=combined["breakdown"]["ml_score"],
-        bert_score=combined["breakdown"].get("bert_score"),
         final_score=combined["final_score"],
         risk_label=combined["risk_label"],
         company_verification=company_res,
@@ -610,18 +597,12 @@ async def get_daily_statistics(db: Session = Depends(get_db), _: DBUser = Depend
     low_count = db.query(DBAnalysis).filter(DBAnalysis.risk_label == "Low").count()
     report_count = db.query(DBReport).count()
 
-    metrics = ml_model.metrics or {}
-
     return {
         "total_analyses": total_analyses,
         "high_risk_detected": high_count,
         "medium_risk": med_count,
         "low_risk": low_count,
         "community_reports_count": report_count,
-        "model_version": ml_model.version,
-        "model_recall": metrics.get("recall"),
-        "model_f1": metrics.get("f1"),
-        "model_pr_auc": metrics.get("pr_auc"),
         "average_response_ms": None
     }
 

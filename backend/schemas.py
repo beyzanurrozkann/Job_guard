@@ -13,11 +13,7 @@ class DetectionReason(BaseModel):
 
 class ScoreBreakdown(BaseModel):
     rule_score: int
-    ml_score: int
-    bert_score: int
     company_penalty: int
-    ml_available: bool = False
-    transformer_available: bool
 
 class CompanyVerification(BaseModel):
     company_name: str

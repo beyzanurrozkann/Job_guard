@@ -20,8 +20,6 @@ import {
   Rocket,
   BarChart3,
   Search,
-  Database,
-  BrainCircuit,
   FileCheck2,
 } from "lucide-react";
 
@@ -35,67 +33,62 @@ export const Component = () => {
       title: "Kural Motoru (Regex)",
       desc: "IBAN, ücret talebi, WhatsApp/Telegram ve sahte e-posta tespiti",
       icon: Zap,
-      stat: "0.2ms",
+      stat: "%58",
     },
     {
       id: 1,
-      title: "EMSCAD ML (Baseline)",
-      desc: "17.880 ilan ile eğitilmiş dengesiz veri optimizasyonlu model",
-      icon: Cpu,
-      stat: "F1: 0.84",
+      title: "Şirket Kontrolü",
+      desc: "Şirket adını bulur ve ücretsiz e-posta ile marka taklidini arar",
+      icon: ShieldCheck,
+      stat: "%42",
     },
     {
       id: 2,
-      title: "BERT Transformer",
-      desc: "Derin semantik analiz katmanı (Fail-safe mimari destekli)",
-      icon: BrainCircuit,
-      stat: "Recall: 0.88",
+      title: "Skor Birleştirici",
+      desc: "Kural skorunu ve şirket kontrolünü 0-100 arası tek skorda birleştirir",
+      icon: Cpu,
+      stat: "0-100",
     },
     {
       id: 3,
-      title: "pgvector Benzerlik",
-      desc: "Onaylanmış şüpheli ilanlarla anlık kosinüs vektör eşleşmesi",
-      icon: Database,
-      stat: "768-dim",
+      title: "Ekran Görüntüsü (OCR)",
+      desc: "Görseldeki ilan metnini okur ve aynı kurallarla analiz eder",
+      icon: FileCheck2,
+      stat: "5 MiB",
     },
   ];
 
   const metrics = [
-    { label: "Fake-Class Recall", value: "88%", unit: "", trend: "Hedef ≥0.80" },
-    { label: "Model F1 Skoru", value: "84%", unit: "", trend: "Hedef ≥0.70" },
-    { label: "Ort. Yanıt Süresi", value: "1.2", unit: "sn", trend: "Hedef <3sn" },
-    { label: "EMSCAD Veri Seti", value: "17.880", unit: "ilan", trend: "866 Sahte" },
+    { label: "Uyarı İşareti", value: "9", unit: "", trend: "Kural motoru" },
+    { label: "Kural Skoru Ağırlığı", value: "%58", unit: "", trend: "Yaklaşık" },
+    { label: "Şirket Kontrolü Ağırlığı", value: "%42", unit: "", trend: "Yaklaşık" },
+    { label: "Yüksek Risk Eşiği", value: "70", unit: "puan", trend: "0-100 ölçeği" },
   ];
 
   const integrations = [
     { name: "FastAPI", abbr: "⚡" },
     { name: "PostgreSQL", abbr: "🗄️" },
-    { name: "pgvector", abbr: "📐" },
     { name: "Next.js", abbr: "⚛️" },
-    { name: "PyTorch", abbr: "🔥" },
+    { name: "Tailwind", abbr: "🎨" },
     { name: "Docker", abbr: "🐳" },
   ];
 
-  const codeExample = `# FastAPI Tespit Endpoint (FR-01 - FR-05)
-@app.post("/api/v1/analyze", response_model=RiskAnalysis)
-async def analyze_posting(payload: JobPostingInput):
-    # Metin uzunluk kontrolü (FR-02)
-    validate_min_characters(payload.text, min_len=100)
-    
-    # 3 Katmanlı Tespit
-    rule_res = rule_engine.scan(payload.text)
-    ml_score = logistic_model.predict_proba([payload.text])[0][1]
-    bert_score = transformer_layer.safe_predict(payload.text) # NFR-05 Fail-safe
-    
-    # Birleşik 0-100 Risk Skoru
-    final_score = combine_scores(rule_res.score, ml_score, bert_score)
-    return {"risk_score": final_score, "label": get_risk_label(final_score)}`;
+  const codeExample = `# backend/main.py
+async def _process_analysis_pipeline(text):
+    # Dokuz uyarı işaretini ara
+    rule_res = rule_engine.evaluate(text)
+
+    # Şirket adını ve e-posta sağlayıcısını kontrol et
+    company_res = await company_agent.verify_company_online(text)
+
+    # 0-100 arası nihai skor, etiket ve gerekçeler
+    combined = combine_all_scores(rule_res, company_res)`;
 
   const stats = [
-    { label: "Eğitim İlan Havuzu", value: "17.880+", icon: Database },
-    { label: "Sahte İlan Yakalama", value: "%88 Recall", icon: ShieldCheck },
+    { label: "Uyarı İşareti", value: "9 kural", icon: Search },
+    { label: "Skor Aralığı", value: "0-100", icon: BarChart3 },
     { label: "Yanıt Hızı Hedefi", value: "< 3 Saniye", icon: Zap },
-    { label: "Etik Kuralı (NFR-09)", value: "%100 Uyum", icon: Lock },
+    { label: "Kesin Hüküm", value: "Vermez", icon: Lock },
   ];
 
   const activeFeature = features[activeTab];
@@ -109,14 +102,14 @@ async def analyze_posting(payload: JobPostingInput):
           <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-zinc-900 border border-zinc-700 w-fit">
             <Sparkles className="w-4 h-4 text-emerald-400" />
             <span className="text-xs font-semibold tracking-wider text-zinc-300">
-              İlanKontrol Mimarisi & Model Yetenekleri
+              İlanKontrol Mimarisi
             </span>
           </div>
           <h2 className="text-5xl md:text-6xl font-bold tracking-tight text-white">
             Çok Katmanlı <span className="text-emerald-400">Tespit Mimarisi</span>
           </h2>
           <p className="text-lg text-zinc-400 max-w-2xl leading-relaxed">
-            Kural tabanlı regex motoru, EMSCAD veri setiyle eğitilmiş klasik makine öğrenmesi ve BERT derin semantik katmanının birleşik gücü.
+            Kural motoru ve şirket kontrolü, her ilan için gerekçeli bir risk skoru üretir.
           </p>
         </div>
 
@@ -188,11 +181,11 @@ async def analyze_posting(payload: JobPostingInput):
                   <BarChart3 className="w-5 h-5 text-white" />
                 </div>
                 <span className="text-xs px-2 py-1 rounded-lg bg-emerald-950/60 border border-emerald-800 text-emerald-300 font-semibold">
-                  NFR-08
+                  0-100
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-white mb-1">Model Performansı</h3>
-              <p className="text-xs text-zinc-400 mb-4">Metrik hedefleri & gerçekleşen</p>
+              <h3 className="text-sm font-bold text-white mb-1">Skor Ayarları</h3>
+              <p className="text-xs text-zinc-400 mb-4">Ağırlıklar ve eşikler</p>
 
               <div className="space-y-2">
                 {metrics.map((metric, idx) => (

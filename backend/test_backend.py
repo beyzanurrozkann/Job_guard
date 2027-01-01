@@ -31,7 +31,6 @@ from backend.database import (
     verify_password,
 )
 from backend.database.connection import Base, engine
-from backend.detection.ml_model import EMSCADMachineLearningModel, TransformerLayer
 from backend.detection.rule_engine import RuleEngine
 from backend.detection.score_combiner import combine_all_scores
 from backend.main import app
@@ -66,35 +65,28 @@ class BackendTests(unittest.TestCase):
             "kullanın ve 650 TL kayıt ücreti yatırın."
         )
         rule_result = RuleEngine().evaluate(text)
-        ml_result = EMSCADMachineLearningModel().predict(text)
-        bert_result = TransformerLayer().predict_safe(
-            text, ml_result["ml_score"], rule_result["rule_score"]
-        )
         company_result = {
             "risk_penalty": 45,
             "is_spoofing": True,
             "findings": ["Mock şirket kontrol sonucu."],
         }
 
-        result = combine_all_scores(
-            rule_result, ml_result, bert_result, company_result
-        )
+        result = combine_all_scores(rule_result, company_result)
         self.assertGreaterEqual(rule_result["rule_score"], 40)
         self.assertEqual(result["risk_label"], "High")
         self.assertGreaterEqual(result["final_score"], 70)
 
-    def test_configured_missing_models_are_unavailable(self):
-        with tempfile.TemporaryDirectory() as directory:
-            missing = str(Path(directory) / "missing")
-            with patch.dict(os.environ, {
-                "JOB_GUARD_EMSCAD_MODEL": missing,
-                "JOB_GUARD_BERT_CHECKPOINT": missing,
-            }), self.assertLogs("backend.detection.ml_model", level="WARNING") as logs:
-                self.assertFalse(EMSCADMachineLearningModel().predict("Test listing")["available"])
-                self.assertFalse(TransformerLayer().predict_safe("Test listing")["available"])
-            self.assertEqual(len(logs.output), 2)
-            with patch.dict(os.environ, {"JOB_GUARD_BERT_CHECKPOINT": directory}):
-                self.assertFalse(TransformerLayer().predict_safe("Test listing")["available"])
+    def test_final_score_is_weighted_average_of_rules_and_company_check(self):
+        company_result = {"risk_penalty": 15, "is_spoofing": False, "findings": []}
+        result = combine_all_scores(
+            {"rule_score": 100, "matched_rules": []}, company_result
+        )
+        expected = round((100 * 0.35 + 15 * 0.25) / (0.35 + 0.25))
+        self.assertEqual(result["final_score"], expected)
+        self.assertEqual(result["risk_label"], "Medium")
+        self.assertEqual(
+            result["breakdown"], {"rule_score": 100, "company_penalty": 15}
+        )
 
     def test_password_hash_verification(self):
         password_hash = hash_password("test-password")

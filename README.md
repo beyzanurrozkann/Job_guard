@@ -1,11 +1,11 @@
-# İlanKontrol – AI Destekli Sahte İş İlanı Tespit Platformu
+# İlanKontrol – Sahte İş İlanı Tespit Sistemi
 
 İlanKontrol, iş ilanlarındaki olası dolandırıcılık göstergelerini analiz ederek kullanıcıların ilan riskini değerlendirmesine yardımcı olmayı amaçlar.
 
 ## Mimari ve teknolojiler
 
 - Mevcut `frontend` branch’indeki arayüz Next.js App Router, React, TypeScript ve Tailwind CSS kullanır. Electron giriş dosyaları masaüstü entegrasyonu için ayrı bir dizinde bulunur.
-- Akademik mimari sunumu FastAPI uygulama katmanını, kural tabanlı ve makine öğrenmesiyle çalışan tespit motorlarını ve PostgreSQL/pgvector veri katmanını tarif eder. Sunumdaki Flutter arayüzü belgelenmiş tasarımın parçasıdır. Buradaki frontend klasörleri depodaki Next.js uygulamasının yollarını izler.
+- Akademik mimari sunumu FastAPI uygulama katmanını, ilk tasarımdaki tespit motorlarını ve PostgreSQL/pgvector veri katmanını tarif eder. Mevcut sürüm risk skorunu kural motoru ve şirket kontrolüyle hesaplar, eğitilmiş model kullanmaz. `mobile` dizini Android ve iOS (Flutter), `desktop` dizini Windows (Electron) uygulamasını içerir. Bu uygulamalar yayındaki web sitesini kendi pencerelerinde açar. Buradaki frontend klasörleri depodaki Next.js uygulamasının yollarını izler.
 - `frontend/src/app/api/` mevcut Next.js API rotalarının yeridir. FastAPI uç noktalarının ve tespit motorlarının dosya yapısı ekip entegrasyonunda belirlenecektir.
 
 ## Klasör yapısı
@@ -13,7 +13,7 @@
 ```text
 backend/
 ├── database/          # SQLAlchemy connection, models, and seed data
-├── detection/         # Rule, ML, company verification, and score modules
+├── detection/         # Rule, company verification, and score modules
 ├── main.py
 ├── requirements.txt
 └── test_backend.py

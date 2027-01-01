@@ -2,25 +2,17 @@ from typing import Dict, Any, List
 
 def combine_all_scores(
     rule_res: Dict[str, Any],
-    ml_res: Dict[str, Any],
-    bert_res: Dict[str, Any],
     company_res: Dict[str, Any]
 ) -> Dict[str, Any]:
     """
-    Kural Motoru, ML Modeli, BERT Katmanı ve Şirket Web Sitesi AI Ajanı
+    Kural motoru ve şirket kontrolü
     çıktılarını birleştirip 0-100 Nihai Risk Skoru üretir (FR-04, FR-05).
     """
     rule_score = rule_res.get("rule_score", 0)
-    ml_score = ml_res.get("ml_score", 0)
-    bert_score = bert_res.get("bert_score", 0)
     company_penalty = company_res.get("risk_penalty", 0)
     is_spoofing = company_res.get("is_spoofing", False)
 
     weights = [(rule_score, 0.35), (company_penalty, 0.25)]
-    if ml_res.get("available", True):
-        weights.append((ml_score, 0.20))
-    if bert_res.get("available", True):
-        weights.append((bert_score, 0.20))
     weighted_score = sum(score * weight for score, weight in weights) / sum(weight for _, weight in weights)
 
     # Eğer AI Ajanı kurumsal marka taklidi (spoofing) tespit ettiyse taban risk en az 75 olur
@@ -71,11 +63,7 @@ def combine_all_scores(
         "risk_label": risk_label,
         "breakdown": {
             "rule_score": rule_score,
-            "ml_score": ml_score,
-            "bert_score": bert_score,
-            "company_penalty": company_penalty,
-            "transformer_available": bert_res.get("available", True),
-            "ml_available": ml_res.get("available", True)
+            "company_penalty": company_penalty
         },
         "company_verification": company_res,
         "reasons": all_reasons
