@@ -6,7 +6,7 @@ import secrets
 from sqlalchemy import select
 
 from backend.database.connection import Base, SessionLocal, engine
-from backend.database.models import ModelVersion, Report, User
+from backend.database.models import Report, User
 
 
 PASSWORD_ITERATIONS = 310_000
@@ -87,20 +87,6 @@ def seed_database(*, include_demo: bool = True) -> None:
             )
             if existing_user is None:
                 db.add(User(**values, is_active=True, is_verified=True))
-
-        model = db.get(ModelVersion, "mv-init-01")
-        if model is None:
-            db.add(
-                ModelVersion(
-                    id="mv-init-01",
-                    created_by="usr-admin-01",
-                    version_tag="EMSCAD-LR-v1.0",
-                    recall=0.86,
-                    f1_score=0.74,
-                    pr_auc=0.79,
-                    is_active=True,
-                )
-            )
 
         report = db.get(Report, "rep-sample-01")
         if report is None:

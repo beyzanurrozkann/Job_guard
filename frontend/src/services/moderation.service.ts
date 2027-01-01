@@ -29,7 +29,7 @@ export function updateReport(id: string, status: ReportStatus) {
 export function loadStatistics(signal: AbortSignal) {
   return apiClient<{
     total_analyses: number; high_risk_detected: number; medium_risk: number; low_risk: number;
-    community_reports_count: number; model_version: string | null; model_recall: number | null;
-    model_f1: number | null; model_pr_auc: number | null; average_response_ms: number | null;
+    community_reports_count: number;
+    average_response_ms: number | null;
   }>("/stats", { cache: "no-store", headers: bearerHeaders(), signal });
 }

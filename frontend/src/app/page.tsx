@@ -65,7 +65,7 @@ export default function LandingPage() {
           <div className="max-w-4xl mx-auto text-center space-y-6 relative z-10">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Yapay Zekâ Destekli Şüpheli İlan Analiz Platformu</span>
+              <span>Şüpheli İlan Analiz Platformu</span>
             </div>
 
             <h1 className="text-4xl md:text-6xl font-black tracking-tight text-white leading-tight">
@@ -127,7 +127,7 @@ export default function LandingPage() {
                 </div>
 
                 <div className="pt-3 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-500">
-                  <span>EMSCAD ML + Kural Motoru Denetimi</span>
+                  <span>Kural Motoru + Şirket Kontrolü</span>
                   <Link href="/analiz" className="text-emerald-400 hover:underline font-semibold flex items-center gap-1">
                     <span>Kendiniz Deneyin</span>
                     <ArrowRight className="w-3 h-3" />
@@ -170,7 +170,7 @@ export default function LandingPage() {
                 <div>
                   <h3 className="text-base font-bold text-white">Risk analizini başlat</h3>
                   <p className="text-xs text-zinc-400 mt-1">
-                    Kural motoru, EMSCAD makine öğrenmesi ve şirket web sitesi doğrulama ajanı ilanı çok katmanlı incelesin.
+                    Kural motoru uyarı işaretlerini, şirket kontrolü ise marka taklidini arasın.
                   </p>
                 </div>
               </div>
@@ -201,8 +201,8 @@ export default function LandingPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2">
                 <Bot className="w-5 h-5 text-emerald-400" />
-                <h4 className="text-sm font-bold text-white">Yapay Zekâ Destekli Risk Analizi</h4>
-                <p className="text-xs text-zinc-400">EMSCAD veri seti üzerinde eğitilmiş modellerle sahte ilan kalıplarını analiz eder.</p>
+                <h4 className="text-sm font-bold text-white">Kural Tabanlı Risk Analizi</h4>
+                <p className="text-xs text-zinc-400">İlan metninde bilinen dokuz uyarı işaretini arar ve puanlar.</p>
               </div>
 
               <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2">

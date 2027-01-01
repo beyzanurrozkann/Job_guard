@@ -175,7 +175,7 @@ function AnalizContent() {
   return (
     <AppShell
       pageTitle="İş İlanı Güvenlik Analizi"
-      pageSubtitle="Metin veya ekran görüntüsü üzerinden kural motoru ve makine öğrenmesi destekli risk değerlendirmesi"
+      pageSubtitle="Metin veya ekran görüntüsü üzerinden kural motoru ve şirket kontrolü destekli risk değerlendirmesi"
     >
       <div className="space-y-8">
         {error && <p role="alert" className="rounded-xl border border-red-800 p-3 text-sm text-red-300">{error}</p>}
@@ -485,7 +485,7 @@ function AnalizContent() {
                 </p>
               </div>
 
-              {/* Model Döküm Göstergesi */}
+              {/* Skor Dökümü */}
               <div className="flex flex-wrap items-center gap-4 text-xs font-mono bg-zinc-900/60 p-4 rounded-xl border border-zinc-800/80">
                 <div>
                   <span className="text-[10px] text-zinc-500 block">Kural Motoru</span>
@@ -493,13 +493,8 @@ function AnalizContent() {
                 </div>
                 <div className="w-[1px] h-8 bg-zinc-800" />
                 <div>
-                  <span className="text-[10px] text-zinc-500 block">EMSCAD ML</span>
-                  <span className="text-sm font-bold text-white">{result.ml_score ?? "Kullanılamıyor"}</span>
-                </div>
-                <div className="w-[1px] h-8 bg-zinc-800" />
-                <div>
-                  <span className="text-[10px] text-zinc-500 block">BERT</span>
-                  <span className="text-xs font-bold text-emerald-400">{result.bert_score ?? "Kullanılamıyor"}</span>
+                  <span className="text-[10px] text-zinc-500 block">Şirket Kontrolü</span>
+                  <span className="text-sm font-bold text-white">{result.company_penalty ?? "Kayıt yok"}</span>
                 </div>
               </div>
             </div>
@@ -602,7 +597,7 @@ function AnalizContent() {
             <div className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 text-xs text-zinc-400 flex items-start gap-3">
               <Info className="w-4 h-4 text-zinc-400 flex-shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                <strong>Yasal ve Etik Bilgilendirme:</strong> İlanKontrol hiçbir şirketi veya ilanı tek başına kesin olarak dolandırıcı ilan etmez. Bu sonuç yalnızca makine öğrenmesi ve kural algoritmalarının tespit ettiği bir risk değerlendirmesidir.
+                <strong>Yasal ve Etik Bilgilendirme:</strong> İlanKontrol hiçbir şirketi veya ilanı tek başına kesin olarak dolandırıcı ilan etmez. Bu sonuç yalnızca kural motoru ve şirket kontrolünün tespit ettiği bir risk değerlendirmesidir.
               </p>
             </div>
 

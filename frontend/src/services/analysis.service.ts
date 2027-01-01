@@ -16,7 +16,7 @@ interface AnalysisResponse {
   final_score: number;
   extracted_text?: string;
   evaluated_at?: string;
-  breakdown?: { rule_score: number; ml_score: number; bert_score?: number; ml_available?: boolean; transformer_available?: boolean };
+  breakdown?: { rule_score: number; company_penalty?: number };
   company_verification?: CompanyVerificationData;
   reasons: { id: string; type: string; title: string; description: string }[];
 }
@@ -72,8 +72,7 @@ function adaptResult(data: AnalysisResponse, payload?: AnalyzePayload): Analysis
     })),
     company_verification: data.company_verification,
     rule_score: data.breakdown?.rule_score,
-    ml_score: data.breakdown?.ml_available === true ? data.breakdown.ml_score : undefined,
-    bert_score: data.breakdown?.transformer_available === true ? data.breakdown.bert_score : undefined,
+    company_penalty: data.breakdown?.company_penalty,
     analyzed_at: data.evaluated_at ?? new Date().toLocaleString("tr-TR"),
     posting_text: data.extracted_text ?? payload?.text ?? "",
     from_image: Boolean(data.extracted_text),

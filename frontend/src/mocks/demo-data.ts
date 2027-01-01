@@ -42,9 +42,7 @@ export interface AnalysisResultData {
   warnings: AnalysisWarning[];
   company_verification?: CompanyVerificationData;
   rule_score?: number;
-  ml_score?: number;
-  bert_score?: number;
-  model_version?: string;
+  company_penalty?: number;
   analyzed_at: string;
   posting_text: string;
   from_image?: boolean;
@@ -69,9 +67,6 @@ Ayrıca kimlik doğrulama için nüfus cüzdanı ön-arka fotoğrafınızı What
       risk_level: "high" as const,
       risk_label_tr: "Yüksek Risk" as const,
       rule_score: 90,
-      ml_score: 86,
-      bert_score: 88,
-      model_version: "EMSCAD-LR-v1.0 + BERT-Safe",
       analyzed_at: new Date().toISOString(),
       warnings: [
         {
@@ -148,9 +143,6 @@ Başvurular yalnızca kurumsal kariyer portalımız veya kariyer@techcorp.com.tr
       risk_level: "low" as const,
       risk_label_tr: "Düşük Risk" as const,
       rule_score: 0,
-      ml_score: 14,
-      bert_score: 10,
-      model_version: "EMSCAD-LR-v1.0",
       analyzed_at: new Date().toISOString(),
       warnings: [],
       company_verification: {

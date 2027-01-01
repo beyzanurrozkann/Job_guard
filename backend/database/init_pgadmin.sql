@@ -164,11 +164,6 @@ VALUES (
     CURRENT_TIMESTAMP
 ) ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, full_name = EXCLUDED.full_name;
 
--- Örnek Model Versiyonu
-INSERT INTO model_versions (id, created_by, version_tag, recall, f1_score, pr_auc, is_active)
-VALUES ('mv-init-01', 'usr-admin-01', 'EMSCAD-LR-v1.0', 0.86, 0.74, 0.79, TRUE)
-ON CONFLICT (id) DO NOTHING;
-
 -- Örnek Moderasyon Şikayeti
 INSERT INTO reports (id, snippet, reason, status, reported_by_email)
 VALUES (

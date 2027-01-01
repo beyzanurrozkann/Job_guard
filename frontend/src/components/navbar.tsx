@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ShieldCheck,
-  BarChart2,
   History,
   Layers,
   Sparkles,
@@ -61,7 +60,6 @@ export const Navbar = () => {
     { href: "/", label: "Ana Sayfa", icon: Home },
     { href: "/analyze", label: "İlan Analiz", icon: Sparkles },
     { href: "/architecture", label: "Sistem Mimarisi", icon: Layers },
-    { href: "/metrics", label: "Model Metrikleri", icon: BarChart2 },
     { href: "/history", label: "Geçmiş", icon: History },
     ...(isModeratorOrAdmin ? [{ href: "/reports", label: "Moderatör", icon: Flag }] : []),
   ];
@@ -92,7 +90,7 @@ export const Navbar = () => {
             <span className="font-bold tracking-tight text-white text-base flex items-center gap-2">
               İlanKontrol
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700">
-                v1.0 ML
+                v1.0
               </span>
             </span>
             <span className="text-[10px] text-zinc-500 font-medium">
