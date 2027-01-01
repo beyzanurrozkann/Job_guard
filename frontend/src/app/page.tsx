@@ -12,6 +12,10 @@ import {
   Layers,
   ChevronRight,
   Info,
+  Download,
+  Smartphone,
+  Monitor,
+  Apple,
 } from "lucide-react";
 
 export default function LandingPage() {
@@ -34,6 +38,7 @@ export default function LandingPage() {
             <a href="#nasil-calisir" className="hover:text-white transition-colors">Nasıl Çalışır?</a>
             <a href="#ozellikler" className="hover:text-white transition-colors">Özellikler</a>
             <a href="#guvenlik" className="hover:text-white transition-colors">Güvenlik & Sınırlar</a>
+            <Link href="/indir" className="hover:text-white transition-colors">Uygulamayı İndir</Link>
             <Link href="/panel" className="hover:text-emerald-400 transition-colors">Kullanıcı Paneli</Link>
           </nav>
 
@@ -238,6 +243,43 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* 4.5 Uygulamayı İndir Bölümü */}
+        <section className="py-14 px-4 md:px-8 border-t border-zinc-900 bg-gradient-to-b from-zinc-950/60 to-black">
+          <div className="max-w-5xl mx-auto p-6 md:p-8 rounded-3xl bg-zinc-950 border border-zinc-800 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="space-y-2.5 text-center md:text-left">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-emerald-400 uppercase tracking-wider">
+                <Download className="w-3.5 h-3.5" /> Çoklu Platform Desteği
+              </span>
+              <h2 className="text-xl md:text-2xl font-black text-white">
+                Android, Windows ve iOS için İlanKontrol
+              </h2>
+              <p className="text-xs text-zinc-400 max-w-xl">
+                Mobil veya masaüstü uygulamasını indirip kullanabilirsin.
+              </p>
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-1 text-[11px] text-zinc-300">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800">
+                  <Smartphone className="w-3.5 h-3.5 text-emerald-400" /> Android .APK
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800">
+                  <Monitor className="w-3.5 h-3.5 text-cyan-400" /> Windows .ZIP
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800">
+                  <Apple className="w-3.5 h-3.5 text-purple-400" /> iOS ana ekran
+                </span>
+              </div>
+            </div>
+
+            <Link
+              href="/indir"
+              className="flex-shrink-0 px-6 py-3 rounded-xl bg-emerald-500 text-black text-sm font-bold hover:bg-emerald-400 transition-all shadow-lg shadow-emerald-500/20 flex items-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              <span>İndirme Merkezine Git</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </section>
+
         {/* 5. Güvenlik, Etik & Sınırlar (Trust & Limitations) */}
         <section id="guvenlik" className="py-14 px-4 md:px-8 border-t border-zinc-900 bg-zinc-950/40">
           <div className="max-w-3xl mx-auto p-6 md:p-8 rounded-2xl bg-zinc-900/60 border border-zinc-800 space-y-3">
@@ -259,6 +301,7 @@ export default function LandingPage() {
       <footer className="w-full border-t border-zinc-900 bg-black py-8 px-4 md:px-8 text-center space-y-3">
         <div className="flex items-center justify-center gap-6 text-xs text-zinc-400">
           <Link href="/analiz" className="hover:text-white">İlan Analiz</Link>
+          <Link href="/indir" className="hover:text-white">Uygulamayı İndir</Link>
           <Link href="/giris" className="hover:text-white">Giriş Yap</Link>
           <Link href="/kayit" className="hover:text-white">Kayıt Ol</Link>
           <Link href="/panel" className="hover:text-white">Kullanıcı Paneli</Link>

@@ -58,10 +58,10 @@ export const Navbar = () => {
 
   const navLinks = [
     { href: "/", label: "Ana Sayfa", icon: Home },
-    { href: "/analyze", label: "İlan Analiz", icon: Sparkles },
+    { href: "/analiz", label: "İlan Analiz", icon: Sparkles },
     { href: "/architecture", label: "Sistem Mimarisi", icon: Layers },
-    { href: "/history", label: "Geçmiş", icon: History },
-    ...(isModeratorOrAdmin ? [{ href: "/reports", label: "Moderatör", icon: Flag }] : []),
+    { href: "/gecmisim", label: "Geçmiş", icon: History },
+    ...(isModeratorOrAdmin ? [{ href: "/moderasyon", label: "Moderatör", icon: Flag }] : []),
   ];
 
   const getRoleBadge = (role: string) => {
@@ -160,7 +160,7 @@ export const Navbar = () => {
           )}
 
           <Link
-            href="/analyze"
+            href="/analiz"
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500 text-black text-xs font-bold hover:bg-emerald-400 transition-colors shadow-lg shadow-emerald-500/20"
           >
             <Sparkles className="w-3.5 h-3.5" />
