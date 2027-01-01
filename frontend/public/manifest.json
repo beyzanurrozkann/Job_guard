@@ -1,0 +1,18 @@
+{
+  "name": "İlanKontrol — Sahte İş İlanı Tespit Sistemi",
+  "short_name": "İlanKontrol",
+  "description": "Şüpheli iş ve staj ilanlarını kural motoru ve şirket kontrolü ile analiz edin.",
+  "start_url": "/analiz",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#10b981",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
