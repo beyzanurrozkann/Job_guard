@@ -2,7 +2,7 @@
 
 export const CONFIG = {
   // FastAPI Backend URL (Ortam değişkeninden veya varsayılan yerel porttan)
-  API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1",
+  API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL || "https://ilankontrol-api.onrender.com/api/v1",
   
   // Açıkça belirtilen Geliştirici Demo / Mock Modu (VITE_USE_MOCK_DATA / NEXT_PUBLIC_USE_MOCK_DATA)
   // Backend kapalıysa veya açıkça demo modu istendiyse true olur

@@ -1,5 +1,5 @@
 /** İndirilebilir uygulama paketleri. Adres sabittir, tarayıcıdan değiştirilemez. */
-const GITHUB_REPO = "cihan-karagoz/ilankontrol";
+const GITHUB_REPO = "beyzanurrozkann/Job_guard";
 
 export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_REPO}/releases`;
 export const LATEST_RELEASE_API_URL = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;

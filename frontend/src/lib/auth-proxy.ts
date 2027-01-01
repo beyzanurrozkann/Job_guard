@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
 /** Auth isteğini FastAPI'ye iletir; backend'in durum kodunu ve yanıtını aynen döndürür. */
-export async function proxyAuthRequest(req: NextRequest, path: string, timeoutMs = 5000) {
+export async function proxyAuthRequest(req: NextRequest, path: string, timeoutMs = 55000) {
   let body: unknown;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ detail: "Geçersiz JSON." }, { status: 400 });
   }
-  const base = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1").replace(/\/+$/, "");
+  const base = (process.env.BACKEND_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL || "https://ilankontrol-api.onrender.com/api/v1").replace(/\/+$/, "");
   try {
     const response = await fetch(`${base}/auth/${path}`, {
       method: "POST",
@@ -24,4 +24,4 @@ export async function proxyAuthRequest(req: NextRequest, path: string, timeoutMs
 }
 
 /** Backend e-postayı istek içinde gönderdiği için bu uç noktalar daha uzun sürebilir. */
-export const EMAIL_TIMEOUT_MS = 30000;
+export const EMAIL_TIMEOUT_MS = 55000;

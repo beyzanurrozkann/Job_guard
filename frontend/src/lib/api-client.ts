@@ -10,8 +10,8 @@ export async function apiClient<T>(endpoint: string, options: RequestInit): Prom
       ...options,
       headers,
       signal: options.signal
-        ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
-        : AbortSignal.timeout(15000),
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(55000)])
+        : AbortSignal.timeout(55000),
     });
 
     if (response.status === 401) {
